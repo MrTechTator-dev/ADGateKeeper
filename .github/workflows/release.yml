@@ -1,0 +1,52 @@
+name: Build, Test & Release ADGateKeeper
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run xUnit tests
+        shell: pwsh
+        run: dotnet test tests\ADGateKeeper.Tests\ADGateKeeper.Tests.csproj -c Release
+
+      - name: Build and package standalone installers
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: .\build.ps1 -SkipTests
+
+      - name: Upload installer build artifacts
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ADGateKeeper-Installers-win-x64
+          path: |
+            dist/ADGateKeeper-Server-Setup.exe
+            dist/ADGateKeeper-Agent-Setup.exe
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/ADGateKeeper-Server-Setup.exe
+            dist/ADGateKeeper-Agent-Setup.exe

@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ADGateKeeper — Concurrent Login Control Center</title>
+  <link rel="stylesheet" href="/styles.css?v=1.3.0" />
+</head>
+<body>
+  <!-- LOGIN OVERLAY -->
+  <div id="loginView" class="login-screen">
+    <div class="login-card">
+      <div class="brand-header">
+        <div class="shield-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h1>ADGateKeeper</h1>
+          <p class="muted">Active Directory Concurrent Login Enforcement</p>
+        </div>
+      </div>
+
+      <form id="loginForm" class="form-stack">
+        <div class="field">
+          <label for="loginUsername">Administrator Username</label>
+          <input id="loginUsername" type="text" value="admin" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" placeholder="Enter admin password" autocomplete="current-password" required />
+        </div>
+        <div id="loginError" class="alert alert-danger hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Sign In to Command Center</button>
+      </form>
+      <p class="login-footnote">Default fresh install credentials: <code>admin</code> / <code>Admin@12345!</code></p>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="appShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="shield-icon sm">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">ADGateKeeper</div>
+          <div class="brand-sub">v1.0.0 Central Server</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="overview">
+          <span class="nav-dot"></span> Overview
+        </button>
+        <button class="nav-item" data-tab="sessions">
+          <span class="nav-dot"></span> Active Sessions
+          <span class="nav-badge" id="navSessionCount">0</span>
+        </button>
+        <button class="nav-item" data-tab="policies">
+          <span class="nav-dot"></span> Policies &amp; Rules
+        </button>
+        <button class="nav-item" data-tab="agents">
+          <span class="nav-dot"></span> Endpoints (Agents)
+          <span class="nav-badge" id="navAgentCount">0</span>
+        </button>
+        <button class="nav-item" data-tab="audit">
+          <span class="nav-dot"></span> Audit Log
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-dot"></span> Keys &amp; Security
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="live-indicator" id="sseStatus">
+          <span class="pulse-dot offline"></span>
+          <span>Connecting live feed...</span>
+        </div>
+        <div class="admin-pill">
+          <div>
+            <div class="admin-name" id="adminDisplayName">Administrator</div>
+            <div class="admin-role" id="adminRole">SuperAdmin</div>
+          </div>
+          <button class="btn-icon" id="logoutBtn" title="Sign Out" aria-label="Sign Out">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h2 id="pageTitle">Command Center Overview</h2>
+          <p class="muted" id="pageSubtitle">Real-time Windows concurrent session monitoring and policy enforcement</p>
+        </div>
+        <div class="topbar-actions">
+          <span id="modeBadge" class="badge badge-enforce">MODE: ENFORCE</span>
+          <button class="btn btn-secondary" id="openSimulateBtn">⚡ Simulate Login</button>
+          <button class="btn btn-ghost" id="refreshAllBtn">↻ Refresh</button>
+        </div>
+      </header>
+
+      <div id="mustChangeBanner" class="alert alert-warning hidden" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
+        <span><strong>Security Notice:</strong> You are using the default administrator password. Please update it now.</span>
+        <button class="btn btn-sm btn-primary" id="bannerChangePassBtn">Change Password</button>
+      </div>
+
+      <!-- TAB: OVERVIEW -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Active Sessions</div>
+            <div class="kpi-value" id="kpiActiveSessions">0</div>
+            <div class="kpi-meta" id="kpiActiveMeta">0 unique users · 0 locked</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Online Endpoints</div>
+            <div class="kpi-value" id="kpiOnlineAgents">0 / 0</div>
+            <div class="kpi-meta">Workstations reporting heartbeat</div>
+          </div>
+          <div class="kpi-card kpi-danger">
+            <div class="kpi-label">Blocked Logins (24h)</div>
+            <div class="kpi-value" id="kpiBlocked24h">0</div>
+            <div class="kpi-meta" id="kpiAllowedMeta">0 allowed logins in last 24h</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Default Session Limit</div>
+            <div class="kpi-value" id="kpiDefaultLimit">1</div>
+            <div class="kpi-meta" id="kpiPolicyCount">0 active override rules</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Login Decisions — Last 12 Hours</h3>
+            <div class="chart-legend">
+              <span class="legend-item"><i class="swatch swatch-ok"></i> Allowed</span>
+              <span class="legend-item"><i class="swatch swatch-bad"></i> Blocked / Warned</span>
+            </div>
+          </div>
+          <div id="activityChart" class="chart-container"></div>
+        </div>
+
+        <div class="split-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>Current Active Sessions</h3>
+              <button class="btn btn-sm btn-ghost" data-goto="sessions">View All →</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>User</th><th>Workstation</th><th>Status</th><th>Heartbeat</th></tr>
+                </thead>
+                <tbody id="overviewSessionsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Recent Security Alerts</h3>
+              <button class="btn btn-sm btn-ghost" data-goto="audit">Audit Log →</button>
+            </div>
+            <div id="overviewAlertsList" class="alerts-feed"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: SESSIONS -->
+      <section id="tab-sessions" class="tab-panel">
+        <div class="card">
+          <div class="toolbar">
+            <input id="sessionSearch" type="search" class="input-search" placeholder="Filter by username, workstation, or IP..." />
+            <label class="checkbox-inline">
+              <input id="sessionActiveOnly" type="checkbox" checked />
+              <span>Active sessions only</span>
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Workstation &amp; IP</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Matched Policy</th>
+                  <th>Signed In</th>
+                  <th>Last Heartbeat</th>
+                  <th style="text-align:right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="sessionsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: POLICIES -->
+      <section id="tab-policies" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Global Enforcement Configuration</h3>
+              <p class="muted">Applied whenever no specific Machine, User, or AD Group override rule matches.</p>
+            </div>
+            <button class="btn btn-primary" id="saveGlobalSettingsBtn">Save Global Policy</button>
+          </div>
+          <form id="globalSettingsForm" class="settings-grid">
+            <div class="field">
+              <label>Enforcement Mode</label>
+              <select id="setEnforcementMode">
+                <option value="Enforce">Enforce (Block &amp; Sign Out Excess Logins)</option>
+                <option value="WarnOnly">Warn Only (Audit Mode — Display Warning Only)</option>
+                <option value="Disabled">Disabled (Monitoring Only)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Default Max Concurrent Logins</label>
+              <input id="setDefaultMax" type="number" min="1" max="100" value="1" />
+            </div>
+            <div class="field">
+              <label>Countdown Grace Period (seconds)</label>
+              <input id="setGraceSeconds" type="number" min="0" max="300" value="15" />
+            </div>
+            <div class="field">
+              <label>Agent Fail Mode (Server Unreachable)</label>
+              <select id="setFailMode">
+                <option value="FailOpen">Fail Open (Allow login if server offline)</option>
+                <option value="FailClosed">Fail Closed (Block login if server offline)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Heartbeat Interval (seconds)</label>
+              <input id="setHeartbeat" type="number" min="10" max="300" value="30" />
+            </div>
+            <div class="field">
+              <label>Stale Session Auto-Expire Timeout (seconds)</label>
+              <input id="setStaleTimeout" type="number" min="30" max="3600" value="90" />
+            </div>
+            <div class="field">
+              <label>Endpoint Disconnect Detection Timeout (seconds)</label>
+              <input id="setAgentOfflineTimeout" type="number" min="15" max="300" value="35" />
+            </div>
+            <div class="field full-span toggles-row">
+              <label class="checkbox-inline"><input id="setCountLocked" type="checkbox" checked /> Count Locked workstations toward limit</label>
+              <label class="checkbox-inline"><input id="setCountDisconnected" type="checkbox" checked /> Count Disconnected RDP sessions toward limit</label>
+              <label class="checkbox-inline"><input id="setAllowSelfDisconnect" type="checkbox" /> Allow user to force sign-out their other PC</label>
+              <label class="checkbox-inline"><input id="setGroupMostPermissive" type="checkbox" checked /> Multi-group conflict: use most permissive rule</label>
+            </div>
+            <div class="field full-span">
+              <label>Block Screen Banner Title</label>
+              <input id="setWarnTitle" type="text" />
+            </div>
+            <div class="field full-span">
+              <label>Block Screen Warning Message</label>
+              <textarea id="setWarnMessage" rows="2"></textarea>
+            </div>
+            <div class="field full-span">
+              <label>IT Helpdesk Contact Line</label>
+              <input id="setHelpdesk" type="text" />
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Override Policy Rules</h3>
+              <p class="muted">Evaluation Precedence: <strong>Machine</strong> &gt; <strong>User</strong> &gt; <strong>AD Group</strong> &gt; <strong>Global Default</strong></p>
+            </div>
+            <button class="btn btn-primary" id="addPolicyBtn">+ Add Policy Rule</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Priority</th>
+                  <th>Rule Name</th>
+                  <th>Scope</th>
+                  <th>Target</th>
+                  <th>Limit</th>
+                  <th>Self-Disconnect</th>
+                  <th>Status</th>
+                  <th style="text-align:right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="policiesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: AGENTS -->
+      <section id="tab-agents" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Managed Windows Endpoints</h3>
+              <p class="muted">All workstations running the ADGateKeeper Agent &amp; Watchdog Service</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Machine Name</th>
+                  <th>IP Address</th>
+                  <th>OS Version</th>
+                  <th>Agent</th>
+                  <th>Status</th>
+                  <th>Watchdog</th>
+                  <th>Active User(s)</th>
+                  <th>Last Seen</th>
+                  <th style="text-align:right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="agentsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Enterprise GPO / Silent Rollout Command</h3>
+            <button class="btn btn-sm btn-secondary" id="copyGpoCmdBtn">Copy Command</button>
+          </div>
+          <p class="muted" style="margin-bottom:10px">Deploy <code>ADGateKeeper-Agent-Setup.exe</code> silently across all Active Directory workstations via GPO, SCCM, or Intune:</p>
+          <pre class="code-box" id="gpoCommandBox"></pre>
+        </div>
+      </section>
+
+      <!-- TAB: AUDIT -->
+      <section id="tab-audit" class="tab-panel">
+        <div class="card">
+          <div class="toolbar">
+            <input id="auditSearch" type="search" class="input-search" placeholder="Search user, machine, actor, or details..." />
+            <select id="auditSeverity">
+              <option value="">All Severities</option>
+              <option value="Critical">Critical</option>
+              <option value="Warning">Warning</option>
+              <option value="Info">Info</option>
+            </select>
+            <select id="auditEventType">
+              <option value="">All Event Types</option>
+              <option value="LoginBlocked">LoginBlocked</option>
+              <option value="LoginWarned">LoginWarned</option>
+              <option value="LoginAllowed">LoginAllowed</option>
+              <option value="SessionEnded">SessionEnded</option>
+              <option value="SessionExpired">SessionExpired</option>
+              <option value="AgentDisconnected">AgentDisconnected</option>
+              <option value="AgentReconnected">AgentReconnected</option>
+              <option value="ForceLogoffRequested">ForceLogoffRequested</option>
+              <option value="SelfDisconnectUsed">SelfDisconnectUsed</option>
+              <option value="PolicyUpdated">PolicyUpdated</option>
+              <option value="SettingsUpdated">SettingsUpdated</option>
+              <option value="ApiKeyRevealed">ApiKeyRevealed</option>
+              <option value="AdminUserCreated">AdminUserCreated</option>
+              <option value="AdminUserUpdated">AdminUserUpdated</option>
+              <option value="AdminUserDeleted">AdminUserDeleted</option>
+            </select>
+            <button class="btn btn-secondary" id="exportCsvBtn">
+              <svg class="btn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              Export CSV
+            </button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Severity</th>
+                  <th>Event</th>
+                  <th>User</th>
+                  <th>Workstation</th>
+                  <th>Actor</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="auditTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: SETTINGS & SECURITY -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Endpoint Agent API Keys</h3>
+              <p class="muted">Agents authenticate with the Central Server using an <code>X-Api-Key</code> header. Rotate keys anytime.</p>
+            </div>
+            <button class="btn btn-primary" id="createApiKeyBtn">+ Generate API Key</button>
+          </div>
+
+          <div id="apiKeyRevealBar" class="reveal-toggle-bar hidden">
+            <label class="checkbox-inline">
+              <input id="toggleApiKeyReveal" type="checkbox" />
+              <span><strong>Allow viewing &amp; copying API keys in dashboard</strong> <span class="muted">(Full-privilege admins only; every view/copy is audit-logged)</span></span>
+            </label>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Label</th><th>Key Prefix</th><th>Created</th><th>Last Used</th><th>Status</th><th style="text-align:right">Actions</th></tr>
+              </thead>
+              <tbody id="apiKeysTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Administrator Accounts &amp; Permissions</h3>
+              <p class="muted">Create additional system managers with preset roles or granular per-feature permissions.</p>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-sm btn-secondary" id="changePasswordBtn">Change My Password</button>
+              <button class="btn btn-sm btn-primary" id="addAdminBtn">+ Add Admin User</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Granted Permissions</th>
+                  <th>Last Login</th>
+                  <th style="text-align:right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Active Directory &amp; Server Metadata</h3>
+            <button class="btn btn-sm btn-primary" id="saveServerMetaBtn">Save Metadata</button>
+          </div>
+          <div class="settings-grid">
+            <div class="field">
+              <label>Server Display Name</label>
+              <input id="metaServerName" type="text" />
+            </div>
+            <div class="field">
+              <label>Active Directory Domain (Optional)</label>
+              <input id="metaAdDomain" type="text" placeholder="e.g. corp.contoso.local" />
+            </div>
+            <div class="field">
+              <label>LDAP Domain Controller (Optional)</label>
+              <input id="metaLdapServer" type="text" placeholder="e.g. ldaps://dc01.corp.contoso.local:636" />
+            </div>
+            <div class="field">
+              <label>Audit Log Retention (Days)</label>
+              <input id="metaRetentionDays" type="number" min="7" max="3650" value="90" />
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL BACKDROP -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-card" id="modalContent"></div>
+  </div>
+
+  <!-- TOASTS -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/app.js?v=1.3.0"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+# .NET build outputs & IDE files
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Packaged self-contained installers & embedded payload archives
+# (Publish dist/ADGateKeeper-*-Setup.exe via GitHub Releases instead)
+dist/
+**/Payload/*.zip
+
+# Local SQLite databases, logs & runtime secrets
+*.db
+*.db-wal
+*.db-shm
+*.log
+initial-setup-info.txt
+agent-config.json
+appsettings.production.json
+appsettings.Development.json
+
+# OS artifacts
+Thumbs.db
+Desktop.ini
+.DS_Store

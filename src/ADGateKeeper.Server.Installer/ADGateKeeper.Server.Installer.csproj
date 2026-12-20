@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>ADGateKeeper-Server-Setup</AssemblyName>
+    <RootNamespace>ADGateKeeper.Server.Installer</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ADGateKeeper.Installer.Common\ADGateKeeper.Installer.Common.csproj" />
+    <ProjectReference Include="..\ADGateKeeper.Shared\ADGateKeeper.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('Payload\server-payload.zip')">
+    <EmbeddedResource Include="Payload\server-payload.zip" LogicalName="ADGateKeeper.Server.Payload.zip" />
+  </ItemGroup>
+</Project>

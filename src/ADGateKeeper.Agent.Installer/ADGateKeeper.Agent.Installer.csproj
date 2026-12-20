@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>ADGateKeeper-Agent-Setup</AssemblyName>
+    <RootNamespace>ADGateKeeper.Agent.Installer</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ADGateKeeper.Installer.Common\ADGateKeeper.Installer.Common.csproj" />
+    <ProjectReference Include="..\ADGateKeeper.Shared\ADGateKeeper.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('Payload\agent-payload.zip')">
+    <EmbeddedResource Include="Payload\agent-payload.zip" LogicalName="ADGateKeeper.Agent.Payload.zip" />
+  </ItemGroup>
+</Project>
