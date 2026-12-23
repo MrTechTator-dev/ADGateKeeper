@@ -184,10 +184,10 @@ public partial class MainWindow : Window
 
                 SumServer.Text = opts.ServerUrl;
                 SumProtections.Text =
-                    $"• Startup App (All Users): {(opts.RegisterStartupApp ? "Enabled" : "Disabled")}\n" +
-                    $"• SYSTEM Watchdog Service: {(opts.InstallWatchdogService ? "Installed & Running" : "Disabled")}\n" +
+                    $"• Boot-Time SYSTEM Watchdog Service: {(opts.InstallWatchdogService ? "Installed & Protected (Non-terminatable by standard users)" : "Disabled")}\n" +
+                    $"• User-Mode Fallback Startup: {(!opts.InstallWatchdogService && opts.RegisterStartupApp ? "Enabled" : "Not Needed (Managed by SYSTEM Service)")}\n" +
                     $"• Offline Fail Mode: {opts.FailMode}\n" +
-                    $"• Enforcement: {(opts.SimulationMode ? "Safe Simulation Mode (No OS Sign-Out)" : "Active Enforcement")}";
+                    $"• Enforcement: {(opts.SimulationMode ? "Safe Simulation Mode (No OS Sign-Out)" : "Active Enforcement + Kiosk Block Lockdown")}";
                 SummaryBox.Visibility = Visibility.Visible;
                 SetStep(4);
             }

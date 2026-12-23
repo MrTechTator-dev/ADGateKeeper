@@ -1,13 +1,18 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net.NetworkInformation;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Interop;
 using ADGateKeeper.Agent.Services;
 using ADGateKeeper.Agent.UI;
 using ADGateKeeper.Shared;
 using ADGateKeeper.Shared.Config;
 using ADGateKeeper.Shared.Contracts;
+using ADGateKeeper.Shared.Security;
 using Microsoft.Win32;
 using Application = System.Windows.Application;
 
@@ -16,6 +21,7 @@ namespace ADGateKeeper.Agent;
 public partial class App : Application
 {
     private Mutex? _instanceMutex;
+    private EventWaitHandle? _showStatusEvent;
     private AgentConfig _config = new();
     private AgentLogger _logger = new();
     private ServerApiClient? _api;
@@ -88,22 +94,70 @@ public partial class App : Application
         _simulationMode = _simulationMode || _config.SimulationMode;
         _logger = new AgentLogger(_config.LogDirectory);
 
-        _identity = WindowsSessionHelper.CaptureIdentity(_overrideUser, _overrideMachine, _overrideGroups);
+        var currentSessionId = Process.GetCurrentProcess().SessionId;
+        var showStatusEventName = $@"Local\ADGateKeeper.Agent.ShowStatus.Session.{currentSessionId}";
 
-        // Enforce single instance per Windows session (unless running simulated override test)
+        // Enforce single instance per Windows session (unless running simulated override test).
+        // If a protected SYSTEM instance is already running in this session and a user clicks the Start Menu
+        // "ADGateKeeper Agent Status" shortcut (--show-status), signal the running SYSTEM instance and exit cleanly.
         if (string.IsNullOrWhiteSpace(_overrideUser))
         {
-            var mutexName = $@"Local\ADGateKeeper.Agent.Session.{_identity.WindowsSessionId}";
-            _instanceMutex = new Mutex(true, mutexName, out var createdNew);
-            if (!createdNew)
+            if (IsAnotherAgentRunningInSession(currentSessionId))
             {
+                if (_showStatusOnLaunch)
+                {
+                    TrySignalExistingAgentShowStatus(showStatusEventName);
+                }
                 _logger.Info("Another ADGateKeeper.Agent instance is already running in this session; exiting duplicate.");
+                Shutdown(0);
+                return;
+            }
+
+            var mutexName = $@"Local\ADGateKeeper.Agent.Session.{currentSessionId}";
+            try
+            {
+                _instanceMutex = new Mutex(true, mutexName, out var createdNew);
+                if (!createdNew)
+                {
+                    if (_showStatusOnLaunch)
+                        TrySignalExistingAgentShowStatus(showStatusEventName);
+                    _logger.Info("Existing session mutex detected; exiting duplicate.");
+                    Shutdown(0);
+                    return;
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Owned by protected SYSTEM instance in this session
+                if (_showStatusOnLaunch)
+                    TrySignalExistingAgentShowStatus(showStatusEventName);
                 Shutdown(0);
                 return;
             }
         }
 
-        _logger.Info($"ADGateKeeper Agent starting for {_identity.Username} on {_identity.MachineName} (Session #{_identity.WindowsSessionId}, Sim={_simulationMode}).");
+        // Apply protected process DACL (SYSTEM & Administrators only) so standard users cannot kill via Task Manager
+        if (ProcessHardening.HardenCurrentProcessDacl(out var daclErr))
+        {
+            _logger.Info("Applied protected process DACL (SYSTEM & Administrators only) to Endpoint Agent.");
+        }
+        else if (daclErr != 0)
+        {
+            _logger.Warn($"Could not apply protected process DACL (Win32 error {daclErr}).");
+        }
+
+        _identity = WindowsSessionHelper.CaptureIdentity(_overrideUser, _overrideMachine, _overrideGroups);
+
+        // Crash-safe recovery: if a previous enforced block screen terminated unexpectedly (e.g. power loss),
+        // restore any backed-up HKU Policies\System values before checking in.
+        KioskLockdownManager.RestorePolicyFromBackup(_identity.UserSid, _logger);
+
+        if (string.IsNullOrWhiteSpace(_overrideUser))
+        {
+            StartShowStatusSignalListener(showStatusEventName);
+        }
+
+        _logger.Info($"ADGateKeeper Agent v{ProductVersion.Current} starting for {_identity.Username} on {_identity.MachineName} (Session #{_identity.WindowsSessionId}, System={ProcessHardening.IsRunningAsSystem()}, Sim={_simulationMode}).");
 
         _api = new ServerApiClient(_config, _logger);
         _statusWindow = new StatusWindow(
@@ -145,8 +199,119 @@ public partial class App : Application
         }
     }
 
+    private static bool IsAnotherAgentRunningInSession(int sessionId)
+    {
+        var selfPid = Environment.ProcessId;
+        try
+        {
+            foreach (var p in Process.GetProcessesByName("ADGateKeeper.Agent"))
+            {
+                try
+                {
+                    if (p.Id != selfPid && p.SessionId == sessionId)
+                        return true;
+                }
+                catch { }
+                finally { p.Dispose(); }
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private static void TrySignalExistingAgentShowStatus(string eventName)
+    {
+        try
+        {
+            if (EventWaitHandle.TryOpenExisting(eventName, out var handle))
+            {
+                using (handle) handle.Set();
+            }
+        }
+        catch { }
+    }
+
+    private void StartShowStatusSignalListener(string eventName)
+    {
+        try
+        {
+            var sec = new EventWaitHandleSecurity();
+            sec.AddAccessRule(new EventWaitHandleAccessRule(
+                new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                EventWaitHandleRights.FullControl,
+                AccessControlType.Allow));
+            sec.AddAccessRule(new EventWaitHandleAccessRule(
+                new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+                EventWaitHandleRights.FullControl,
+                AccessControlType.Allow));
+            sec.AddAccessRule(new EventWaitHandleAccessRule(
+                new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
+                EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize,
+                AccessControlType.Allow));
+
+            _showStatusEvent = EventWaitHandleAcl.Create(false, EventResetMode.AutoReset, eventName, out _, sec);
+            var ct = _cts.Token;
+            var handles = new WaitHandle[] { _showStatusEvent, ct.WaitHandle };
+            _ = Task.Run(() =>
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    try
+                    {
+                        var idx = WaitHandle.WaitAny(handles);
+                        if (idx == 0)
+                            ShowStatusWindow();
+                        else
+                            break;
+                    }
+                    catch
+                    {
+                        break;
+                    }
+                }
+            }, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"Could not create ShowStatus cross-integrity event: {ex.Message}");
+        }
+    }
+
     private void OpenElevatedConfigDialog()
     {
+        // Security guard: when running as NT AUTHORITY\SYSTEM on a user's desktop, ALWAYS require explicit
+        // Windows Administrator credentials (CredUI + LogonUser + Administrators check) before opening config!
+        if (ProcessHardening.IsRunningAsSystem())
+        {
+            Dispatcher.Invoke(() =>
+            {
+                var ownerHwnd = _statusWindow is not null && _statusWindow.IsVisible
+                    ? new WindowInteropHelper(_statusWindow).Handle
+                    : IntPtr.Zero;
+
+                if (!AdminAuthPrompt.PromptAndVerifyAdministrator(ownerHwnd, out var verifiedAdmin, out var err))
+                {
+                    if (!string.Equals(err, "Cancelled.", StringComparison.OrdinalIgnoreCase))
+                    {
+                        System.Windows.MessageBox.Show(
+                            err,
+                            "ADGateKeeper — Administrator Access Required",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                    }
+                    return;
+                }
+
+                _logger.Info($"Administrator '{verifiedAdmin}' verified credentials to configure Agent.");
+                var win = new ConfigureConnectionWindow(_activeConfigPath);
+                if (win.ShowDialog() == true)
+                {
+                    _ = ReloadConfigAndReconnectAsync();
+                }
+            });
+            return;
+        }
+
         if (AgentConfigUpdater.IsAdministrator())
         {
             Dispatcher.Invoke(() =>
@@ -307,7 +472,7 @@ public partial class App : Application
                 OsVersion = _identity.OsVersion,
                 WindowsSessionId = _identity.WindowsSessionId,
                 SessionType = _identity.SessionType,
-                AgentVersion = "1.0.0",
+                AgentVersion = ProductVersion.Current,
                 ServiceHealthy = WindowsSessionHelper.IsWatchdogServiceRunning(),
                 IsSimulation = false
             };
@@ -470,7 +635,10 @@ public partial class App : Application
             onExecuteLogoff: () =>
             {
                 WindowsSessionHelper.ExecuteWindowsLogoff(_simulationMode, _logger);
-            });
+            },
+            userSid: _identity.UserSid,
+            windowsSessionId: _identity.WindowsSessionId,
+            logger: _logger);
 
         _activeBlockWindow = win;
         win.Closed += (_, _) => { if (ReferenceEquals(_activeBlockWindow, win)) _activeBlockWindow = null; };
@@ -505,7 +673,10 @@ public partial class App : Application
                 {
                     _ = SendCheckOutBestEffortAsync("Remote force sign-out executed");
                     WindowsSessionHelper.ExecuteWindowsLogoff(_simulationMode, _logger);
-                });
+                },
+                userSid: _identity.UserSid,
+                windowsSessionId: _identity.WindowsSessionId,
+                logger: _logger);
 
             _activeBlockWindow = win;
             win.Closed += (_, _) => { if (ReferenceEquals(_activeBlockWindow, win)) _activeBlockWindow = null; };
@@ -547,7 +718,7 @@ public partial class App : Application
                     OsVersion = _identity.OsVersion,
                     WindowsSessionId = _identity.WindowsSessionId,
                     SessionStatus = _currentSessionState,
-                    AgentVersion = "1.0.0",
+                    AgentVersion = ProductVersion.Current,
                     ServiceHealthy = WindowsSessionHelper.IsWatchdogServiceRunning()
                 }, ct);
 
@@ -785,7 +956,9 @@ public partial class App : Application
                 PolicyName = _matchedPolicy,
                 SessionId = _currentSessionId?.ToString() ?? "Not registered",
                 LastHeartbeat = _lastHeartbeatUtc.HasValue ? _lastHeartbeatUtc.Value.ToLocalTime().ToString("HH:mm:ss") : "Pending",
-                WatchdogStatus = watchdogRunning ? "Running (Tamper-Protected)" : "Not Running (Standalone)",
+                WatchdogStatus = watchdogRunning
+                    ? (ProcessHardening.IsRunningAsSystem() ? "Running (SYSTEM-Protected)" : "Running (Tamper-Protected)")
+                    : "Not Running (Standalone)",
                 DetailMessage = _statusDetail
             });
         });
@@ -804,12 +977,14 @@ public partial class App : Application
         SystemEvents.SessionEnding -= OnSessionEnding;
         NetworkChange.NetworkAvailabilityChanged -= OnNetworkChanged;
         NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+        _activeBlockWindow?.DeactivateLockdown();
         _cts.Cancel();
         _sseCts?.Cancel();
         _sseCts?.Dispose();
         _configWatcher?.Dispose();
         _tray?.Dispose();
         _api?.Dispose();
+        _showStatusEvent?.Dispose();
         _instanceMutex?.Dispose();
         base.OnExit(e);
     }

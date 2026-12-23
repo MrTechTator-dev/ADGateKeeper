@@ -22,17 +22,17 @@
           ▼                                                     ▼
 ┌─────────────────────────────┐                       ┌─────────────────────────────┐
 │  Endpoint PC #1             │                       │  Endpoint PC #2             │
-│  • ADGateKeeper.Agent.exe   │                       │  • ADGateKeeper.Agent.exe   │
-│    (All-Users Startup App)  │                       │    (All-Users Startup App)  │
-│    - Instant check-in       │                       │    - Limit exceeded!        │
-│    - Tray status & Lock/    │                       │    - Unclosable full-screen │
-│      Unlock / Logoff hooks  │                       │      warning + countdown    │
-│    - Admin API Key relink   │                       │    - WTSLogoffSession /     │
-│      with UAC & hot-reload  │                       │      ExitWindowsEx logoff   │
 │  • ADGateKeeperAgentService │                       │  • ADGateKeeperAgentService │
-│    (SYSTEM Watchdog)        │                       │    (SYSTEM Watchdog)        │
-│    - Auto-relaunches Agent  │                       │    - Enforces logoff if     │
-│      if killed in Task Mgr  │                       │      user tampers           │
+│    (Boot SYSTEM Watchdog)   │                       │    (Boot SYSTEM Watchdog)   │
+│    - Starts on OS boot      │                       │    - Hardened Service DACL  │
+│    - Spawns Agent as SYSTEM │                       │    - 1.5s session monitor   │
+│      with protected DACL    │                       │  • ADGateKeeper.Agent.exe   │
+│  • ADGateKeeper.Agent.exe   │                       │    (SYSTEM in User Session) │
+│    (SYSTEM in User Session) │                       │    - Limit exceeded!        │
+│    - Unkillable by standard │                       │    - Kiosk lockdown (blocks │
+│      users in Task Manager  │                       │      Start, Win+Tab, Virt.  │
+│    - WTS user/AD group ID   │                       │      Desktops, Alt+Tab &    │
+│    - Admin CredUI key relink│                       │      Ctrl+Alt+Del TaskMgr)  │
 └─────────────────────────────┘                       └─────────────────────────────┘
 ```
 
@@ -62,7 +62,8 @@
 - **Flexible Concurrent Session Limits**: Set global defaults (e.g., 1 session) or custom limits (e.g., 2, 3, or unlimited/exempt) per **Machine**, **User**, or **AD Security Group**.
 - **Real-Time Network Disconnect & Crash Recovery**: Detects unplugged cables / lost network connectivity (marking endpoints `Network Disconnected` and Watchdog `Unreachable` with accurate UTC `Last Seen` times) and automatically releases stale sessions after the configured timeout.
 - **Real Windows Session Integration**: Hooks `SessionLock`, `SessionUnlock`, `RemoteDisconnect`, `SessionLogoff`, and machine shutdown (`OnShutdown`) to free slots immediately upon sign-out.
-- **Tamper-Resistant Watchdog**: Runs as `SYSTEM`, monitors interactive sessions via Win32 WTS APIs, automatically relaunches `ADGateKeeper.Agent.exe` if terminated via Task Manager, and hardens `agent-config.json` NTFS permissions to Read-Only for standard users.
+- **Boot-Time `SYSTEM` Protection (Non-Terminatable by Standard Users)**: `ADGateKeeperAgentService` starts at Windows boot as `NT AUTHORITY\SYSTEM`, launches `ADGateKeeper.Agent.exe` into every user desktop session as `SYSTEM` with a protected process DACL (`SYSTEM` + `Administrators` only), hardens the service DACL and `agent-config.json` NTFS ACLs, and monitors active sessions every 1.5 seconds. Normal users receive **Access Denied** if they attempt to terminate the agent or its process tree in Task Manager.
+- **Kiosk Block-Screen Lockdown**: When a user's login is blocked under `Enforce` mode, ADGateKeeper installs a low-level keyboard hook (`WH_KEYBOARD_LL`) blocking `Win`, Start Menu, `Win+Tab` / `Win+Ctrl+Arrows/D` (virtual desktop switching/creation), `Alt+Tab`, `Alt+Esc`, `Ctrl+Shift+Esc`, `Ctrl+Esc`, and `Alt+F4`; covers all monitors with opaque topmost overlays; hides/disables taskbars; and neutralizes `Ctrl+Alt+Del` Task Manager/Lock via user-scoped Windows policy (`HKU\<SID>\...\Policies\System`) with automatic restoration on unblock, logoff, or crash recovery. *(Windows reserves the kernel `Ctrl+Alt+Del` SAS interrupt itself, so removing Task Manager and Lock from the SAS screen while continuing the forced `WTSLogoffSession` countdown prevents bypass without requiring a kernel driver.)*
 - **Hierarchical Policy Engine**:
   1. **Machine** rules (e.g., exempt `RDS-*` terminal servers or jump boxes)
   2. **User** overrides (e.g., `CORP\jdoe` max 2)
@@ -97,7 +98,7 @@ This runs all xUnit tests, publishes the Server, Server Tray Monitor, Endpoint A
 - `dist\ADGateKeeper-Server-Setup.exe`
 - `dist\ADGateKeeper-Agent-Setup.exe`
 
-*(Pushing a Git tag such as `v1.0.0` triggers `.github/workflows/release.yml` to automatically build, test, and attach both standalone installers to a GitHub Release.)*
+*(Pushing a Git tag such as `v1.1.0` triggers `.github/workflows/release.yml` to automatically build, test, and attach both standalone installers to a GitHub Release. See [CHANGELOG.md](CHANGELOG.md) for full release history.)*
 
 ---
 

@@ -249,7 +249,7 @@ public sealed class ServerLocalStatusDto
 {
     public string Status { get; set; } = "healthy";
     public string ServerName { get; set; } = "ADGateKeeper Central Server";
-    public string Version { get; set; } = "1.0.0";
+    public string Version { get; set; } = ProductVersion.Current;
     public EnforcementMode EnforcementMode { get; set; }
     public int DefaultMaxSessions { get; set; }
     public int ActiveSessionsCount { get; set; }

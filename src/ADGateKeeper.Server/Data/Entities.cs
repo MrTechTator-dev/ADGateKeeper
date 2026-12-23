@@ -15,7 +15,7 @@ public sealed class UserSession
     public int WindowsSessionId { get; set; }
     public SessionType SessionType { get; set; } = SessionType.Console;
     public SessionStatus Status { get; set; } = SessionStatus.Active;
-    public string AgentVersion { get; set; } = "1.0.0";
+    public string AgentVersion { get; set; } = ProductVersion.Current;
     public string MatchedPolicyName { get; set; } = "Global Default";
     public DateTime LoggedInAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime LastHeartbeatAtUtc { get; set; } = DateTime.UtcNow;
@@ -46,7 +46,7 @@ public sealed class AgentNode
     public string MachineName { get; set; } = string.Empty;
     public string IpAddress { get; set; } = string.Empty;
     public string OsVersion { get; set; } = string.Empty;
-    public string AgentVersion { get; set; } = "1.0.0";
+    public string AgentVersion { get; set; } = ProductVersion.Current;
     public bool IsOnline { get; set; } = true;
     public string ConnectionState { get; set; } = "Online";
     public DateTime? DisconnectedAtUtc { get; set; }

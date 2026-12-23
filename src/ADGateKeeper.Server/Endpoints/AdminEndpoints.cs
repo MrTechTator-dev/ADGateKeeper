@@ -270,7 +270,7 @@ public static class AdminEndpoints
                 WindowsSessionId = 1,
                 SessionType = SessionType.Console,
                 Groups = req.Groups ?? new List<string>(),
-                AgentVersion = "1.0.0-sim",
+                AgentVersion = $"{ProductVersion.Current}-sim",
                 IsSimulation = !req.CommitSession
             }, ct);
 

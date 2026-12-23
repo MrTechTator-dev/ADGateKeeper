@@ -8,6 +8,7 @@ using ADGateKeeper.AgentService.Win32;
 using ADGateKeeper.Shared;
 using ADGateKeeper.Shared.Config;
 using ADGateKeeper.Shared.Contracts;
+using ADGateKeeper.Shared.Security;
 
 namespace ADGateKeeper.AgentService;
 
@@ -30,49 +31,107 @@ public sealed class WatchdogWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Harden the Watchdog Service process DACL so only SYSTEM and Built-in Administrators have access
+        if (ProcessHardening.HardenCurrentProcessDacl(out var daclErr))
+        {
+            _logger.LogInformation("Applied protected process DACL (SYSTEM & Administrators only) to Watchdog Service.");
+        }
+        else if (daclErr != 0)
+        {
+            _logger.LogWarning("Could not apply protected process DACL to Watchdog Service (Win32 error {Err}).", daclErr);
+        }
+
         _config = AgentConfig.Load();
         _http = CreateClient(_config);
         var agentExePath = Path.Combine(AppContext.BaseDirectory, "ADGateKeeper.Agent.exe");
 
         NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
-        _logger.LogInformation("ADGateKeeper Watchdog Service started on {Machine}. Target Server: {Url}",
-            Environment.MachineName, _config.ServerUrl);
+        _logger.LogInformation("ADGateKeeper Watchdog Service v{Ver} started on {Machine}. Target Server: {Url}",
+            ProductVersion.Current, Environment.MachineName, _config.ServerUrl);
 
         try
         {
-            while (!stoppingToken.IsCancellationRequested)
+            var protectionTask = RunFastSessionProtectionLoopAsync(agentExePath, stoppingToken);
+            var syncTask = RunServerSyncLoopAsync(stoppingToken);
+            await Task.WhenAll(protectionTask, syncTask);
+        }
+        finally
+        {
+            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+        }
+    }
+
+    /// <summary>
+    /// Runs every 1.5s locally from system boot: ensures a tamper-protected SYSTEM-owned ADGateKeeper.Agent.exe
+    /// is immediately launched into every active desktop session on logon and instantly restored if terminated by an admin.
+    /// </summary>
+    private async Task RunFastSessionProtectionLoopAsync(string agentExePath, CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
             {
-                var interval = 12;
-                try
+                if (File.Exists(agentExePath))
                 {
                     var sessions = WtsNative.EnumerateUserSessions();
-
-                    // 1. Tamper protection: ensure ADGateKeeper.Agent.exe is running in every active desktop session
                     foreach (var sess in sessions.Where(s => s.Status == SessionStatus.Active))
                     {
-                        if (!WtsNative.IsAgentRunningInSession(sess.WindowsSessionId))
+                        if (!WtsNative.IsProtectedAgentRunningInSession(sess.WindowsSessionId, agentExePath))
                         {
-                            if (File.Exists(agentExePath))
+                            _logger.LogInformation(
+                                "Launching protected SYSTEM ADGateKeeper.Agent in Session #{Id} ({User})...",
+                                sess.WindowsSessionId, sess.Username);
+
+                            var (launched, win32Err) = WtsNative.LaunchProtectedSystemAgentInSession(sess.WindowsSessionId, agentExePath);
+                            if (!launched)
                             {
-                                _logger.LogWarning("ADGateKeeper.Agent not detected in Session #{Id} ({User}); relaunching...",
-                                    sess.WindowsSessionId, sess.Username);
-                                var (launched, win32Err) = WtsNative.LaunchAgentInUserSession(sess.WindowsSessionId, agentExePath);
-                                if (!launched)
-                                    _logger.LogWarning("Failed to relaunch ADGateKeeper.Agent in Session #{Id} (Win32 error {Err}).", sess.WindowsSessionId, win32Err);
+                                _logger.LogWarning(
+                                    "Could not launch protected Agent in Session #{Id} yet (Win32 error {Err}); will retry.",
+                                    sess.WindowsSessionId, win32Err);
                             }
                         }
                     }
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Fast session protection loop error: {Message}", ex.Message);
+            }
 
-                    // 2. Reconcile active local Windows sessions with Central Server
-                    var req = new WatchdogSyncRequest
-                    {
-                        MachineName = Environment.MachineName,
-                        IpAddress = GetPrimaryIpv4(),
-                        OsVersion = $"Windows {Environment.OSVersion.Version}",
-                        ServiceVersion = "1.0.0",
-                        LocalSessions = sessions
-                    };
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(1500), stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
 
+    private async Task RunServerSyncLoopAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            var interval = 12;
+            try
+            {
+                var sessions = WtsNative.EnumerateUserSessions();
+                var req = new WatchdogSyncRequest
+                {
+                    MachineName = Environment.MachineName,
+                    IpAddress = GetPrimaryIpv4(),
+                    OsVersion = $"Windows {Environment.OSVersion.Version}",
+                    ServiceVersion = ProductVersion.Current,
+                    LocalSessions = sessions
+                };
+
+                if (_http is not null)
+                {
                     using var resp = await _http.PostAsJsonAsync("api/v1/agent/watchdog-sync", req, JsonOpts, stoppingToken);
                     if (resp.IsSuccessStatusCode)
                     {
@@ -92,28 +151,24 @@ public sealed class WatchdogWorker : BackgroundService
                         }
                     }
                 }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning("Watchdog sync cycle error: {Message}", ex.Message);
-                }
-
-                try
-                {
-                    await _wakeSignal.WaitAsync(TimeSpan.FromSeconds(interval), stoppingToken);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
             }
-        }
-        finally
-        {
-            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Watchdog sync cycle error: {Message}", ex.Message);
+            }
+
+            try
+            {
+                await _wakeSignal.WaitAsync(TimeSpan.FromSeconds(interval), stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
         }
     }
 
@@ -130,7 +185,6 @@ public sealed class WatchdogWorker : BackgroundService
         try
         {
             // Only notify machine shutdown if OS is shutting down or no interactive user sessions remain
-            // (prevents routine maintenance restarts of the Watchdog Service from signing out active dashboard rows)
             var activeSessions = WtsNative.EnumerateUserSessions();
             if (_http is not null && (Environment.HasShutdownStarted || activeSessions.Count == 0))
             {

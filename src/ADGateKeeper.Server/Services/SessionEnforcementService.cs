@@ -142,7 +142,7 @@ public sealed class SessionEnforcementService
                         WindowsSessionId = req.WindowsSessionId,
                         SessionType = req.SessionType,
                         Status = SessionStatus.Active,
-                        AgentVersion = req.AgentVersion ?? "1.0.0",
+                        AgentVersion = req.AgentVersion ?? ProductVersion.Current,
                         MatchedPolicyName = policy.PolicyName,
                         LoggedInAtUtc = now,
                         LastHeartbeatAtUtc = now
@@ -208,7 +208,7 @@ public sealed class SessionEnforcementService
                         WindowsSessionId = req.WindowsSessionId,
                         SessionType = req.SessionType,
                         Status = SessionStatus.Active,
-                        AgentVersion = req.AgentVersion ?? "1.0.0",
+                        AgentVersion = req.AgentVersion ?? ProductVersion.Current,
                         MatchedPolicyName = policy.PolicyName + " (WarnOnly)",
                         LoggedInAtUtc = now,
                         LastHeartbeatAtUtc = now
@@ -906,7 +906,7 @@ public sealed class SessionEnforcementService
                 MachineName = normMachine,
                 IpAddress = ipAddress ?? string.Empty,
                 OsVersion = osVersion ?? string.Empty,
-                AgentVersion = string.IsNullOrWhiteSpace(agentVersion) ? "1.0.0" : agentVersion,
+                AgentVersion = string.IsNullOrWhiteSpace(agentVersion) ? ProductVersion.Current : agentVersion,
                 IsOnline = true,
                 ConnectionState = "Online",
                 DisconnectedAtUtc = null,

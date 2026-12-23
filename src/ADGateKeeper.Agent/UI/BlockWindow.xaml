@@ -7,8 +7,7 @@
         WindowState="Maximized"
         Topmost="True"
         ShowInTaskbar="False"
-        AllowsTransparency="True"
-        Background="#EA050A14"
+        Background="#050A14"
         PreviewKeyDown="Window_PreviewKeyDown"
         Closing="Window_Closing">
     <Grid>

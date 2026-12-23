@@ -9,6 +9,7 @@ using ADGateKeeper.Server.Data;
 using ADGateKeeper.Server.Services;
 using ADGateKeeper.Shared;
 using ADGateKeeper.Shared.Contracts;
+using ADGateKeeper.Shared.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -698,6 +699,55 @@ public class EnforcementEngineTests
         // Also verify SQLite DateTime values serialize with explicit UTC trailing 'Z'
         var rawAgentsJson = await srv.AdminClient.GetStringAsync("api/v1/admin/agents");
         Assert.Contains("Z\"", rawAgentsJson);
+        Assert.Equal(ProductVersion.Current, details.Version);
+    }
+
+    [Fact]
+    public void KioskKeyFilter_BlocksShellDesktopSwitchingAndTaskManagerShortcuts()
+    {
+        // Start Menu & Virtual Desktop keys (Win, Win+Tab, Win+Ctrl+Arrows/D)
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkLWin, false, false, false));
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkRWin, false, false, false));
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkApps, false, false, false));
+
+        // Alt+Tab, Ctrl+Alt+Tab, Ctrl+Tab
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkTab, altDown: true, ctrlDown: false, shiftDown: false));
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkTab, altDown: true, ctrlDown: false, shiftDown: true));
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkTab, altDown: false, ctrlDown: true, shiftDown: false));
+
+        // Task Manager (Ctrl+Shift+Esc), Start Menu (Ctrl+Esc), Alt+Esc, Esc
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkEscape, altDown: false, ctrlDown: true, shiftDown: true));
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkEscape, altDown: false, ctrlDown: true, shiftDown: false));
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkEscape, altDown: true, ctrlDown: false, shiftDown: false));
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkEscape, altDown: false, ctrlDown: false, shiftDown: false));
+
+        // Window close / system menu (Alt+F4, Alt+Space) & synthetic Ctrl+Alt+Del
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkF4, altDown: true, ctrlDown: false, shiftDown: false));
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkSpace, altDown: true, ctrlDown: false, shiftDown: false));
+        Assert.True(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkDelete, altDown: true, ctrlDown: true, shiftDown: false));
+
+        // Regular non-shell keys remain allowed (e.g. Tab alone, Space alone, F4 alone, letter keys)
+        Assert.False(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkTab, altDown: false, ctrlDown: false, shiftDown: false));
+        Assert.False(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkSpace, altDown: false, ctrlDown: false, shiftDown: false));
+        Assert.False(KioskKeyFilter.ShouldBlockKey(KioskKeyFilter.VkF4, altDown: false, ctrlDown: false, shiftDown: false));
+        Assert.False(KioskKeyFilter.ShouldBlockKey(0x41 /* 'A' */, altDown: false, ctrlDown: false, shiftDown: false));
+    }
+
+    [Fact]
+    public void ProcessHardening_HasProtectedSystemAdminSddlAndValidVersion()
+    {
+        Assert.Equal("1.1.0", ProductVersion.Current);
+        Assert.Equal("D:P(A;;GA;;;SY)(A;;GA;;;BA)", ProcessHardening.ProtectedSystemAdminSddl);
+        Assert.Contains(";;;SY)", ProcessHardening.HardenedServiceSddl);
+        Assert.Contains(";;;BA)", ProcessHardening.HardenedServiceSddl);
+        Assert.DoesNotContain("WP;;;IU", ProcessHardening.HardenedServiceSddl);
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(ProcessHardening.TryCreateProtectedSecurityDescriptor(out var pSd));
+            Assert.NotEqual(IntPtr.Zero, pSd);
+            ProcessHardening.FreeSecurityDescriptor(pSd);
+        }
     }
 
     private static async Task<HttpClient> CreateAuthenticatedAdminClient(string baseUrl, string username, string password)

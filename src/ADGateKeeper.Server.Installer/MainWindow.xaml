@@ -22,7 +22,7 @@
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="ADGateKeeper" FontSize="15" FontWeight="Bold"/>
-                        <TextBlock Text="Server Setup v1.0" FontSize="11" Foreground="#94A3B8"/>
+                        <TextBlock Text="Server Setup v1.1" FontSize="11" Foreground="#94A3B8"/>
                     </StackPanel>
                 </StackPanel>
 

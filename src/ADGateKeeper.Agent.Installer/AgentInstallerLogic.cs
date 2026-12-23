@@ -15,7 +15,7 @@ public sealed class AgentInstallOptions
     public FailMode FailMode { get; set; } = FailMode.FailOpen;
     public bool AllowSelfSignedTls { get; set; } = false;
     public bool SimulationMode { get; set; } = false;
-    public bool RegisterStartupApp { get; set; } = true;
+    public bool RegisterStartupApp { get; set; } = false;
     public bool InstallWatchdogService { get; set; } = true;
     public bool HardenConfigAcl { get; set; } = true;
     public bool StartAgentImmediately { get; set; } = true;
@@ -70,23 +70,26 @@ public static class AgentInstallerLogic
             await SetupEngine.LockDownConfigAclAsync(AgentConfig.DefaultConfigPath, m => Log(63, m));
         }
 
-        if (opts.RegisterStartupApp)
+        if (opts.InstallWatchdogService && File.Exists(serviceExe))
+        {
+            // Remove any legacy user-mode HKLM\...\Run startup entry so Windows does NOT spawn a normal-user-killable
+            // copy of ADGateKeeper.Agent.exe; the boot-started SYSTEM Watchdog Service injects the protected SYSTEM Agent.
+            SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(72, m));
+
+            await SetupEngine.InstallAndStartServiceAsync(
+                ServiceName,
+                "ADGateKeeper Endpoint Watchdog Service",
+                "Tamper-resistant SYSTEM boot watchdog service for ADGateKeeper concurrent login enforcement.",
+                serviceExe,
+                m => Log(84, m));
+        }
+        else if (opts.RegisterStartupApp)
         {
             SetupEngine.SetAllUsersStartupApp(StartupValueName, $"\"{agentExe}\"", m => Log(72, m));
         }
         else
         {
             SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(72, m));
-        }
-
-        if (opts.InstallWatchdogService && File.Exists(serviceExe))
-        {
-            await SetupEngine.InstallAndStartServiceAsync(
-                ServiceName,
-                "ADGateKeeper Endpoint Watchdog Service",
-                "Tamper-resistant Windows session watchdog for ADGateKeeper concurrent login enforcement.",
-                serviceExe,
-                m => Log(84, m));
         }
 
         await SetupEngine.CreateStartMenuShortcutAsync(
@@ -101,24 +104,31 @@ public static class AgentInstallerLogic
             ProductKey,
             "ADGateKeeper Endpoint Agent",
             opts.InstallDir,
-            "1.0.0",
+            ProductVersion.Current,
             m => Log(95, m));
 
         if (opts.StartAgentImmediately)
         {
-            try
+            if (opts.InstallWatchdogService && File.Exists(serviceExe))
             {
-                Log(98, "Launching ADGateKeeper Agent for current session...");
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = agentExe,
-                    WorkingDirectory = opts.InstallDir,
-                    UseShellExecute = true
-                });
+                Log(98, "SYSTEM Watchdog Service is active and launching protected Agent into active desktop sessions...");
             }
-            catch (Exception ex)
+            else
             {
-                Log(98, $"Note: Could not auto-launch interactive agent now (will start on next sign-in): {ex.Message}");
+                try
+                {
+                    Log(98, "Launching ADGateKeeper Agent for current session...");
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = agentExe,
+                        WorkingDirectory = opts.InstallDir,
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Log(98, $"Note: Could not auto-launch interactive agent now (will start on next sign-in): {ex.Message}");
+                }
             }
         }
 

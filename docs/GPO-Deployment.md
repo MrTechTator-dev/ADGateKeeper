@@ -36,7 +36,7 @@ Before enabling strict enforcement across the entire domain:
      ```
      "C:\Program Files\ADGateKeeper\Agent\Uninstall.exe" /uninstall /silent /wipe-config
      ```
-   - **Detection rule:** Registry key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ADGateKeeperAgent`, Value `DisplayVersion` equals `1.0.0`.
+   - **Detection rule:** Registry key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ADGateKeeperAgent`, Value `DisplayVersion` equals `1.1.0`.
 
 ## 4. Network Ports
 - Endpoints only need outbound TCP access to the Central Server port (default **TCP 5443**).

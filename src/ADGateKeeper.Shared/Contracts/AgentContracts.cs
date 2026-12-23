@@ -11,7 +11,7 @@ public sealed class CheckInRequest
     public string OsVersion { get; set; } = string.Empty;
     public int WindowsSessionId { get; set; }
     public SessionType SessionType { get; set; } = SessionType.Console;
-    public string AgentVersion { get; set; } = "1.0.0";
+    public string AgentVersion { get; set; } = ProductVersion.Current;
     public bool ServiceHealthy { get; set; }
     public bool IsSimulation { get; set; }
 }
@@ -43,7 +43,7 @@ public sealed class HeartbeatRequest
     public string OsVersion { get; set; } = string.Empty;
     public int WindowsSessionId { get; set; }
     public SessionStatus SessionStatus { get; set; } = SessionStatus.Active;
-    public string AgentVersion { get; set; } = "1.0.0";
+    public string AgentVersion { get; set; } = ProductVersion.Current;
     public bool ServiceHealthy { get; set; } = true;
 }
 
@@ -99,7 +99,7 @@ public sealed class AgentPingResponse
 {
     public bool Ok { get; set; } = true;
     public string ServerName { get; set; } = "ADGateKeeper Central Server";
-    public string ServerVersion { get; set; } = "1.0.0";
+    public string ServerVersion { get; set; } = ProductVersion.Current;
     public DateTime ServerTimeUtc { get; set; } = DateTime.UtcNow;
     public EnforcementMode EnforcementMode { get; set; } = EnforcementMode.Enforce;
     public int DefaultMaxSessions { get; set; } = 1;
@@ -135,7 +135,7 @@ public sealed class WatchdogSyncRequest
     public string MachineName { get; set; } = string.Empty;
     public string IpAddress { get; set; } = string.Empty;
     public string OsVersion { get; set; } = string.Empty;
-    public string ServiceVersion { get; set; } = "1.0.0";
+    public string ServiceVersion { get; set; } = ProductVersion.Current;
     public List<WatchdogSessionInfo> LocalSessions { get; set; } = new();
 }
 

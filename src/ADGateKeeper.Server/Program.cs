@@ -3,7 +3,7 @@ using ADGateKeeper.Server;
 var (app, bootstrap) = await ServerBootstrap.CreateAsync(args);
 
 var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ADGateKeeper.Server");
-logger.LogInformation("ADGateKeeper Central Server v1.0.0 starting...");
+logger.LogInformation("ADGateKeeper Central Server v{Version} starting...", ADGateKeeper.Shared.ProductVersion.Current);
 if (!string.IsNullOrWhiteSpace(bootstrap.GeneratedInitialApiKey))
 {
     logger.LogInformation("=================================================================");

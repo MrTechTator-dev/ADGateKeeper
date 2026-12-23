@@ -22,7 +22,7 @@
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="ADGateKeeper" FontSize="15" FontWeight="Bold"/>
-                        <TextBlock Text="Agent Setup v1.0" FontSize="11" Foreground="#94A3B8"/>
+                        <TextBlock Text="Agent Setup v1.1" FontSize="11" Foreground="#94A3B8"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -42,8 +42,8 @@
 
                 <Border Margin="0,85,0,0" Background="#151E31" BorderBrush="#25334D" BorderThickness="1" CornerRadius="8" Padding="12">
                     <StackPanel>
-                        <TextBlock Text="DUAL-LAYER PROTECTION" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
-                        <TextBlock Text="Installs the All-Users Windows Startup App for instant logon blocking + SYSTEM Watchdog Service for tamper resilience."
+                        <TextBlock Text="SYSTEM-HARDENED PROTECTION" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
+                        <TextBlock Text="Starts on system boot as NT AUTHORITY\SYSTEM so normal users cannot terminate the agent or bypass the kiosk block screen."
                                    TextWrapping="Wrap" FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
@@ -89,10 +89,10 @@
                     <Button Grid.Column="1" Content="Browse..." Margin="8,0,0,0" Padding="14,8" Background="#1E293B" Foreground="#F1F5F9" BorderBrush="#334155" Click="BrowseInstallDir_Click"/>
                 </Grid>
 
-                <CheckBox x:Name="ChkStartup" Content="Launch automatically at Windows logon for all users (HKLM\...\Run)" IsChecked="True" Foreground="#E2E8F0" Margin="0,0,0,10"/>
-                <CheckBox x:Name="ChkWatchdog" Content="Install tamper-resistant SYSTEM Watchdog Service (auto-restarts agent if killed)" IsChecked="True" Foreground="#E2E8F0" Margin="0,0,0,10"/>
+                <CheckBox x:Name="ChkWatchdog" Content="Run on system boot as protected SYSTEM Watchdog Service (non-terminatable by normal users)" IsChecked="True" Foreground="#E2E8F0" Margin="0,0,0,10"/>
+                <CheckBox x:Name="ChkStartup" Content="Fallback user-mode startup entry (HKLM\...\Run — only used if Watchdog Service is unchecked)" IsChecked="False" Foreground="#94A3B8" Margin="0,0,0,10"/>
                 <CheckBox x:Name="ChkAcl" Content="Lock down config file NTFS permissions (Read-Only for standard users)" IsChecked="True" Foreground="#E2E8F0" Margin="0,0,0,10"/>
-                <CheckBox x:Name="ChkStartNow" Content="Start ADGateKeeper Agent immediately upon completion" IsChecked="True" Foreground="#E2E8F0"/>
+                <CheckBox x:Name="ChkStartNow" Content="Activate protection immediately upon completion" IsChecked="True" Foreground="#E2E8F0"/>
             </StackPanel>
 
             <!-- STEP 2 -->

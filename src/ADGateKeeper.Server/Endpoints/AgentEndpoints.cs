@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ADGateKeeper.Server.Data;
 using ADGateKeeper.Server.Services;
+using ADGateKeeper.Shared;
 using ADGateKeeper.Shared.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,7 +27,7 @@ public static class AgentEndpoints
             {
                 Ok = true,
                 ServerName = settings.ServerDisplayName,
-                ServerVersion = "1.0.0",
+                ServerVersion = ProductVersion.Current,
                 ServerTimeUtc = DateTime.UtcNow,
                 EnforcementMode = settings.EnforcementMode,
                 DefaultMaxSessions = settings.DefaultMaxConcurrentSessions

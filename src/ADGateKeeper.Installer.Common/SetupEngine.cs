@@ -7,6 +7,7 @@ using System.ServiceProcess;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ADGateKeeper.Shared.Contracts;
+using ADGateKeeper.Shared.Security;
 using Microsoft.Win32;
 
 namespace ADGateKeeper.Installer.Common;
@@ -204,6 +205,10 @@ public static class SetupEngine
 
         await RunProcessAsync("sc.exe", $"description \"{serviceName}\" \"{description}\"", log, ignoreFailure: true);
         await RunProcessAsync("sc.exe", $"failure \"{serviceName}\" reset= 86400 actions= restart/5000/restart/15000/restart/30000", log, ignoreFailure: true);
+
+        // Harden Windows Service DACL so standard users cannot stop, pause, reconfigure, or delete the service
+        log($"Hardening Windows Service security descriptor for '{serviceName}' (SYSTEM & Administrators full control only)...");
+        await RunProcessAsync("sc.exe", $"sdset \"{serviceName}\" \"{ProcessHardening.HardenedServiceSddl}\"", log, ignoreFailure: true);
 
         log($"Starting Windows Service '{serviceName}'...");
         using var sc = new ServiceController(serviceName);

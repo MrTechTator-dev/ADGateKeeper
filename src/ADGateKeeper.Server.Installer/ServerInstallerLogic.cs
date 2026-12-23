@@ -149,7 +149,7 @@ public static class ServerInstallerLogic
             ProductKey,
             "ADGateKeeper Central Server",
             opts.InstallDir,
-            "1.0.0",
+            ProductVersion.Current,
             m => Log(97, m));
 
         if (opts.InstallTrayMonitor && opts.LaunchTrayImmediately && File.Exists(trayExe))

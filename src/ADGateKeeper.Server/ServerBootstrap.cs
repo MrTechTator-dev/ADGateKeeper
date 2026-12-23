@@ -163,7 +163,7 @@ public static class ServerBootstrap
             {
                 status = canConnect ? "healthy" : "degraded",
                 service = "ADGateKeeper.Server",
-                version = "1.0.0",
+                version = ProductVersion.Current,
                 timeUtc = DateTime.UtcNow
             });
         });
@@ -189,7 +189,7 @@ public static class ServerBootstrap
             {
                 Status = "healthy",
                 ServerName = settings.ServerDisplayName,
-                Version = "1.0.0",
+                Version = ProductVersion.Current,
                 EnforcementMode = settings.EnforcementMode,
                 DefaultMaxSessions = settings.DefaultMaxConcurrentSessions,
                 ActiveSessionsCount = activeCount,

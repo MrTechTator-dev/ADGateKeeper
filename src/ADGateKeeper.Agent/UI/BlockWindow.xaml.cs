@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ADGateKeeper.Agent.Services;
 using ADGateKeeper.Shared;
 using ADGateKeeper.Shared.Contracts;
 
@@ -25,6 +26,10 @@ public partial class BlockWindow : Window
     private readonly Func<Task<bool>>? _onRecheckAsync;
     private readonly Func<Task<(bool Success, string Message)>>? _onSelfDisconnectAsync;
     private readonly Action _onExecuteLogoff;
+    private readonly string _userSid;
+    private readonly int _windowsSessionId;
+    private readonly AgentLogger? _logger;
+    private KioskLockdownManager? _lockdown;
     private bool _allowClose;
     private bool _logoffTriggered;
 
@@ -42,7 +47,10 @@ public partial class BlockWindow : Window
         bool isSimulationMode,
         Func<Task<bool>>? onRecheckAsync,
         Func<Task<(bool Success, string Message)>>? onSelfDisconnectAsync,
-        Action onExecuteLogoff)
+        Action onExecuteLogoff,
+        string userSid = "",
+        int windowsSessionId = 0,
+        AgentLogger? logger = null)
     {
         InitializeComponent();
 
@@ -53,6 +61,12 @@ public partial class BlockWindow : Window
         _onRecheckAsync = onRecheckAsync;
         _onSelfDisconnectAsync = onSelfDisconnectAsync;
         _onExecuteLogoff = onExecuteLogoff;
+        _userSid = userSid;
+        _windowsSessionId = windowsSessionId;
+        _logger = logger;
+
+        Loaded += BlockWindow_Loaded;
+        Closed += BlockWindow_Closed;
 
         TitleText.Text = string.IsNullOrWhiteSpace(title) ? "Concurrent Login Limit Reached" : title;
         MessageText.Text = string.IsNullOrWhiteSpace(message)
@@ -136,6 +150,30 @@ public partial class BlockWindow : Window
         CountdownBar.Value = _totalSeconds > 0 ? (secs * 100.0 / _totalSeconds) : 0;
     }
 
+    private void BlockWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (_enforceLogoff && _logger is not null)
+        {
+            _lockdown = new KioskLockdownManager(_logger);
+            _lockdown.Activate(this, _userSid, _windowsSessionId);
+        }
+    }
+
+    private void BlockWindow_Closed(object? sender, EventArgs e)
+    {
+        DeactivateLockdown();
+    }
+
+    public void DeactivateLockdown()
+    {
+        try
+        {
+            _lockdown?.Deactivate();
+            _lockdown = null;
+        }
+        catch { }
+    }
+
     private void TriggerLogoff()
     {
         if (_logoffTriggered) return;
@@ -144,6 +182,12 @@ public partial class BlockWindow : Window
         CountdownLabel.Text = "Signing out of Windows now...";
         CountdownBig.Text = "0s";
         CountdownBar.Value = 0;
+
+        // Restore HKU SAS policy values right before Windows unloads the user's registry hive on logoff
+        if (_enforceLogoff && _logger is not null)
+        {
+            KioskLockdownManager.RestorePolicyFromBackup(_userSid, _logger);
+        }
 
         _onExecuteLogoff();
         if (_canDismiss)
@@ -178,6 +222,7 @@ public partial class BlockWindow : Window
     public void CloseAllowed()
     {
         _timer.Stop();
+        DeactivateLockdown();
         _allowClose = true;
         Close();
     }

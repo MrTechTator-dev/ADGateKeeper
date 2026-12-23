@@ -2,13 +2,12 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using ADGateKeeper.Shared;
 using ADGateKeeper.Shared.Contracts;
+using ADGateKeeper.Shared.Security;
 
 namespace ADGateKeeper.AgentService.Win32;
 
 public static class WtsNative
 {
-    private const int WtsCurrentServerHandle = 0;
-
     private enum WtsInfoClass
     {
         WTSUserName = 5,
@@ -37,6 +36,14 @@ public static class WtsNative
         [MarshalAs(UnmanagedType.LPWStr)]
         public string WinStationName;
         public WtsConnectStateClass State;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityAttributes
+    {
+        public int nLength;
+        public IntPtr lpSecurityDescriptor;
+        public bool bInheritHandle;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -96,6 +103,12 @@ public static class WtsNative
     [DllImport("wtsapi32.dll", SetLastError = true)]
     private static extern bool WTSQueryUserToken(uint sessionId, out IntPtr phToken);
 
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool DuplicateTokenEx(
         IntPtr hExistingToken,
@@ -104,6 +117,13 @@ public static class WtsNative
         int impersonationLevel,
         int tokenType,
         out IntPtr phNewToken);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool SetTokenInformation(
+        IntPtr tokenHandle,
+        int tokenInformationClass,
+        ref uint tokenInformation,
+        uint tokenInformationLength);
 
     [DllImport("userenv.dll", SetLastError = true)]
     private static extern bool CreateEnvironmentBlock(out IntPtr lpEnvironment, IntPtr hToken, bool bInherit);
@@ -116,8 +136,8 @@ public static class WtsNative
         IntPtr hToken,
         string? lpApplicationName,
         string lpCommandLine,
-        IntPtr lpProcessAttributes,
-        IntPtr lpThreadAttributes,
+        ref SecurityAttributes lpProcessAttributes,
+        ref SecurityAttributes lpThreadAttributes,
         bool bInheritHandles,
         uint dwCreationFlags,
         IntPtr lpEnvironment,
@@ -128,9 +148,15 @@ public static class WtsNative
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
-    private const uint TokenAllAccess = 0xF01FF;
-    private const int SecurityIdentification = 1;
+    private const uint TokenDuplicate = 0x0002;
+    private const uint TokenQuery = 0x0008;
+    private const uint TokenAssignPrimary = 0x0001;
+    private const uint TokenAdjustDefault = 0x0080;
+    private const uint TokenAdjustSessionId = 0x0100;
+    private const uint MaximumAllowed = 0x02000000;
+    private const int SecurityImpersonation = 2;
     private const int TokenPrimary = 1;
+    private const int TokenSessionIdClass = 12;
     private const uint CreateUnicodeEnvironment = 0x00000400;
     private const uint NormalPriorityClass = 0x00000020;
 
@@ -174,16 +200,32 @@ public static class WtsNative
         return results;
     }
 
-    public static bool IsAgentRunningInSession(int sessionId)
+    /// <summary>
+    /// Verifies that an authentic, SYSTEM-owned ADGateKeeper.Agent.exe from the trusted installation directory
+    /// is actively running inside the specified Windows interactive session (prevents user spoofing).
+    /// </summary>
+    public static bool IsProtectedAgentRunningInSession(int sessionId, string expectedExePath)
     {
+        var fullExpected = Path.GetFullPath(expectedExePath);
         try
         {
             foreach (var p in Process.GetProcessesByName("ADGateKeeper.Agent"))
             {
                 try
                 {
-                    if (p.SessionId == sessionId)
+                    if (p.SessionId != sessionId) continue;
+
+                    string? exePath = null;
+                    try { exePath = p.MainModule?.FileName; } catch { }
+                    if (string.IsNullOrWhiteSpace(exePath) ||
+                        !Path.GetFullPath(exePath).Equals(fullExpected, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (ProcessHardening.IsProcessOwnedBySystem(p.Handle))
                         return true;
+                }
+                catch
+                {
                 }
                 finally
                 {
@@ -197,24 +239,62 @@ public static class WtsNative
         return false;
     }
 
-    public static (bool Ok, int Win32Error) LaunchAgentInUserSession(int sessionId, string agentExePath)
+    /// <summary>
+    /// Launches ADGateKeeper.Agent.exe inside the target interactive user session under the NT AUTHORITY\SYSTEM
+    /// security context with a protected DACL (SYSTEM + Administrators only), preventing standard users from
+    /// terminating the process or process tree via Task Manager or taskkill.
+    /// </summary>
+    public static (bool Ok, int Win32Error) LaunchProtectedSystemAgentInSession(int sessionId, string agentExePath)
     {
         if (!File.Exists(agentExePath))
             return (false, 2); // ERROR_FILE_NOT_FOUND
 
-        var userToken = IntPtr.Zero;
-        var primaryToken = IntPtr.Zero;
+        // Confirm interactive user session token is ready before spawning onto winsta0\default
+        if (!WTSQueryUserToken((uint)sessionId, out var probeUserToken))
+            return (false, Marshal.GetLastWin32Error());
+        CloseHandle(probeUserToken);
+
+        var selfToken = IntPtr.Zero;
+        var primarySystemToken = IntPtr.Zero;
         var envBlock = IntPtr.Zero;
+        var pSd = IntPtr.Zero;
 
         try
         {
-            if (!WTSQueryUserToken((uint)sessionId, out userToken))
+            if (!OpenProcessToken(
+                    GetCurrentProcess(),
+                    TokenDuplicate | TokenQuery | TokenAssignPrimary | TokenAdjustSessionId | TokenAdjustDefault,
+                    out selfToken))
                 return (false, Marshal.GetLastWin32Error());
 
-            if (!DuplicateTokenEx(userToken, TokenAllAccess, IntPtr.Zero, SecurityIdentification, TokenPrimary, out primaryToken))
+            if (!DuplicateTokenEx(
+                    selfToken,
+                    MaximumAllowed,
+                    IntPtr.Zero,
+                    SecurityImpersonation,
+                    TokenPrimary,
+                    out primarySystemToken))
                 return (false, Marshal.GetLastWin32Error());
 
-            CreateEnvironmentBlock(out envBlock, primaryToken, false);
+            var targetSession = (uint)sessionId;
+            if (!SetTokenInformation(primarySystemToken, TokenSessionIdClass, ref targetSession, sizeof(uint)))
+                return (false, Marshal.GetLastWin32Error());
+
+            CreateEnvironmentBlock(out envBlock, primarySystemToken, false);
+
+            ProcessHardening.TryCreateProtectedSecurityDescriptor(out pSd);
+            var procAttr = new SecurityAttributes
+            {
+                nLength = Marshal.SizeOf<SecurityAttributes>(),
+                lpSecurityDescriptor = pSd,
+                bInheritHandle = false
+            };
+            var threadAttr = new SecurityAttributes
+            {
+                nLength = Marshal.SizeOf<SecurityAttributes>(),
+                lpSecurityDescriptor = pSd,
+                bInheritHandle = false
+            };
 
             var si = new StartupInfo
             {
@@ -224,11 +304,11 @@ public static class WtsNative
 
             var workDir = Path.GetDirectoryName(agentExePath);
             var ok = CreateProcessAsUser(
-                primaryToken,
+                primarySystemToken,
                 agentExePath,
                 $"\"{agentExePath}\"",
-                IntPtr.Zero,
-                IntPtr.Zero,
+                ref procAttr,
+                ref threadAttr,
                 false,
                 NormalPriorityClass | (envBlock != IntPtr.Zero ? CreateUnicodeEnvironment : 0),
                 envBlock,
@@ -246,9 +326,10 @@ public static class WtsNative
         }
         finally
         {
+            ProcessHardening.FreeSecurityDescriptor(pSd);
             if (envBlock != IntPtr.Zero) DestroyEnvironmentBlock(envBlock);
-            if (primaryToken != IntPtr.Zero) CloseHandle(primaryToken);
-            if (userToken != IntPtr.Zero) CloseHandle(userToken);
+            if (primarySystemToken != IntPtr.Zero) CloseHandle(primarySystemToken);
+            if (selfToken != IntPtr.Zero) CloseHandle(selfToken);
         }
     }
 
