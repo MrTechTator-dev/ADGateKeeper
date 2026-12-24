@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ADGateKeeper — Enterprise Windows Concurrent Login Limiter</title>
+  <meta name="description" content="Centralized, database-backed Windows concurrent login enforcement for Active Directory and workgroup endpoints. Modern, tamper-resistant SYSTEM replacement for Microsoft LimitLogin." />
+  <meta property="og:title" content="ADGateKeeper — Enterprise Windows Concurrent Login Limiter" />
+  <meta property="og:description" content="Enforce concurrent Windows workstation session limits with atomic SQLite WAL locks, real-time SSE Web Command Center, boot-started SYSTEM protection, and kiosk block-screen lockdown." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://mrtechtator-dev.github.io/ADGateKeeper/" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <!-- HEADER -->
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L20 5.5V11.5C20 16.9 16.6 21 12 22.5C7.4 21 4 16.9 4 11.5V5.5L12 2Z"/>
+            <polyline points="9 12.2 11.2 14.4 15.5 9.8"/>
+          </svg>
+        </span>
+        <span>ADGateKeeper</span>
+        <span class="brand-ver" id="navVersionBadge">v1.1.0</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#demo">Live Demo</a>
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#deploy">Deploy</a>
+        <a href="#download">Download</a>
+        <a href="#changelog">Changelog</a>
+      </nav>
+
+      <div class="nav-cta">
+        <a href="https://github.com/MrTechTator-dev/ADGateKeeper" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.97 10.97 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <span class="btn-github-text">GitHub</span>
+          <span id="repoStarsBadge" style="font-family:var(--mono);font-size:11.5px;color:var(--cyan);">★</span>
+        </a>
+        <a href="#download" class="btn btn-primary btn-sm">Download Installers</a>
+        <button type="button" class="mobile-toggle" id="mobileMenuBtn" aria-label="Toggle navigation" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-menu" id="mobileMenu">
+      <a href="#demo">Live Demo</a>
+      <a href="#features">Features</a>
+      <a href="#security">Security</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#deploy">Deploy &amp; GPO</a>
+      <a href="#download">Download</a>
+      <a href="#changelog">Changelog</a>
+      <a href="https://github.com/MrTechTator-dev/ADGateKeeper" target="_blank" rel="noopener">GitHub Repository →</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="container">
+        <a href="#changelog" class="hero-pill">
+          <span class="dot"></span>
+          <span id="heroReleasePill">v1.1.0 Released — Boot-Time SYSTEM Protection &amp; Kiosk Block Lockdown</span>
+        </a>
+
+        <h1>
+          Enforce Windows Concurrent Login Limits —
+          <span class="gradient-text">Without Fragile Flag Files</span>
+        </h1>
+
+        <p class="hero-sub">
+          ADGateKeeper is an open-source, database-backed enterprise replacement for Microsoft LimitLogin.
+          Stop unauthorized simultaneous workstation logins across Active Directory and workgroup PCs with atomic SQLite WAL locks, a real-time Web Command Center, and a tamper-proof <code>SYSTEM</code> endpoint agent.
+        </p>
+
+        <div class="hero-actions">
+          <a href="#download" class="btn btn-primary btn-lg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download Windows Installers
+          </a>
+          <a href="#demo" class="btn btn-secondary btn-lg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            Try Interactive Simulator
+          </a>
+          <a href="https://github.com/MrTechTator-dev/ADGateKeeper" target="_blank" rel="noopener" class="btn btn-ghost btn-lg">
+            View Source on GitHub
+          </a>
+        </div>
+
+        <div class="trust-strip">
+          <span class="trust-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+            Zero Prerequisites (Self-Contained Win-x64 .exe)
+          </span>
+          <span class="trust-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+            Non-Terminatable by Standard Users
+          </span>
+          <span class="trust-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+            AD Groups, Per-User &amp; Machine Rules
+          </span>
+          <span class="trust-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+            MIT Open Source · .NET 10
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE INTERACTIVE SIMULATOR -->
+    <section class="section" id="demo" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Interactive Preview</span>
+          <h2>Test Multi-PC Login Enforcement Live</h2>
+          <p>Switch policies, sign <code>CORP\jdoe</code> into multiple workstations, simulate a network cable pull, and trigger the real kiosk block screen &amp; remote sign-out right in your browser.</p>
+        </div>
+
+        <div class="sim-shell">
+          <div class="sim-chrome">
+            <div class="chrome-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="chrome-url">http://dc01.corp.local:5443 — ADGateKeeper Command Center</div>
+            <span class="badge badge-emerald" id="simModeBadge">MODE: ENFORCE</span>
+          </div>
+
+          <div class="sim-controls-bar">
+            <div class="sim-policy-group">
+              <label for="simPolicySelect">Active Policy:</label>
+              <select id="simPolicySelect" class="sim-select">
+                <option value="global1">Global Default — Max 1 Session (Enforce)</option>
+                <option value="group2">AD Group: IT-Support — Max 2 Sessions + Self-Disconnect</option>
+                <option value="exempt">AD Group: Domain Admins — Exempt (Unlimited)</option>
+                <option value="warn1">Audit / Warn-Only Mode — Max 1 Session (No Logoff)</option>
+              </select>
+            </div>
+            <div class="sim-workstation-btns">
+              <button type="button" class="btn btn-primary btn-sm" data-sim-login="WKSTN-FIN-01">+ Sign In WKSTN-FIN-01</button>
+              <button type="button" class="btn btn-primary btn-sm" data-sim-login="WKSTN-FIN-02">+ Sign In WKSTN-FIN-02</button>
+              <button type="button" class="btn btn-primary btn-sm" data-sim-login="WKSTN-LAB-03">+ Sign In WKSTN-LAB-03</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="simResetBtn">Reset Demo</button>
+            </div>
+          </div>
+
+          <div class="sim-body">
+            <!-- Left: Server Command Center -->
+            <div class="sim-pane">
+              <div class="sim-pane-head">
+                <span class="sim-pane-title">Central Server — Live Sessions &amp; Endpoints</span>
+                <span class="badge badge-blue" id="simLimitPill">Limit: 1 session</span>
+              </div>
+
+              <div class="sim-kpis">
+                <div class="sim-kpi">
+                  <div class="sim-kpi-lbl">Active Sessions</div>
+                  <div class="sim-kpi-val emerald" id="simKpiActive">1</div>
+                </div>
+                <div class="sim-kpi">
+                  <div class="sim-kpi-lbl">Blocked Attempts</div>
+                  <div class="sim-kpi-val danger" id="simKpiBlocked">0</div>
+                </div>
+                <div class="sim-kpi">
+                  <div class="sim-kpi-lbl">Online Agents</div>
+                  <div class="sim-kpi-val" id="simKpiAgents">1 / 1</div>
+                </div>
+              </div>
+
+              <div class="sim-table-wrap">
+                <table class="sim-table">
+                  <thead>
+                    <tr>
+                      <th>Workstation</th>
+                      <th>Status</th>
+                      <th>Last Seen</th>
+                      <th style="text-align:right">Controls</th>
+                    </tr>
+                  </thead>
+                  <tbody id="simSessionsBody"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-audit-log" id="simAuditLog" aria-live="polite"></div>
+            </div>
+
+            <!-- Right: Simulated Endpoint Screen -->
+            <div class="sim-pane">
+              <div class="sim-pane-head">
+                <span class="sim-pane-title">Endpoint Screen Preview</span>
+                <span class="badge badge-muted" id="simEndpointLabel">WKSTN-FIN-01</span>
+              </div>
+              <div class="endpoint-monitor" id="simEndpointScreen"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- KEY FEATURES -->
+    <section class="section section-alt" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Capabilities</span>
+          <h2>Built for Real Active Directory Environments</h2>
+          <p>Every component — database, server, web console, tray monitors, watchdog service, and installers — engineered together with zero third-party dependencies.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <div class="card-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+            </div>
+            <h3>Atomic SQLite WAL Concurrency</h3>
+            <p>Per-user concurrency locks with SQLite WAL prevent race conditions even if a user logs into 10 PCs simultaneously. Handles thousands of endpoints from a single lightweight Windows Service.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon emerald">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+            </div>
+            <h3>Hierarchical Policy Engine</h3>
+            <p>Configure global defaults (e.g., max 1 login) and override cleanly by <strong>Machine</strong> (<code>RDS-*</code>), <strong>User</strong> (<code>CORP\jdoe</code> max 2), or <strong>AD Security Group</strong> (<code>Domain Admins</code> exempt, <code>IT-Support</code> max 3).</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon danger">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <h3>Boot-Time SYSTEM Tamper Shield</h3>
+            <p>Launches at OS boot as <code>NT AUTHORITY\SYSTEM</code> with a protected DACL (<code>SYSTEM</code> &amp; <code>Administrators</code> only). Standard users get <strong>Access Denied</strong> in Task Manager and cannot kill the agent or process tree.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon amber">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </div>
+            <h3>Kiosk Block-Screen Lockdown</h3>
+            <p>Blocks <code>Win</code>, Start Menu, virtual desktop switching (<code>Win+Tab</code>, <code>Win+Ctrl+Arrows/D</code>), <code>Alt+Tab</code>, <code>Ctrl+Shift+Esc</code>, multi-monitor escape, and removes Task Manager from <code>Ctrl+Alt+Del</code> during enforced countdowns.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+            </div>
+            <h3>Live Network &amp; Crash Detection</h3>
+            <p>Instant heartbeat monitoring detects pulled network cables (marking workstations <code>Network Disconnected</code> / <code>Unreachable</code> with UTC <code>Last Seen</code>) and auto-reaps crashed sessions so slots never stay stuck.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon emerald">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <h3>Multi-Admin RBAC &amp; Key Rotation</h3>
+            <p>Create <code>SuperAdmin</code>, <code>Operator</code>, <code>Auditor</code>, or custom per-feature admin accounts, toggle audit-logged AES-GCM API key reveal, and relink deployed endpoints live with hot-reload or elevated CLI.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECURITY / THREAT MATRIX -->
+    <section class="section" id="security">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Defense-in-Depth (v1.1.0)</span>
+          <h2>Hardened Against User Bypass Attempts</h2>
+          <p>Every common trick standard users try to dodge login limiters is neutralized cleanly at the Windows security layer.</p>
+        </div>
+
+        <div class="matrix-grid">
+          <div class="threat-card">
+            <div class="threat-top">
+              <span class="threat-attack">End Task / End Process Tree in Task Manager</span>
+              <span class="badge badge-emerald">Access Denied</span>
+            </div>
+            <p class="threat-defense">The Agent runs inside the user's session under <code>NT AUTHORITY\SYSTEM</code> with a protected process DACL restricting access strictly to <code>SYSTEM</code> and <code>BUILTIN\Administrators</code>. Standard users cannot kill, suspend, or inject into it.</p>
+            <div class="threat-tech">SDDL: D:P(A;;GA;;;SY)(A;;GA;;;BA) · 1.5s Watchdog Auto-Recovery</div>
+          </div>
+
+          <div class="threat-card">
+            <div class="threat-top">
+              <span class="threat-attack">Virtual Desktops, Start Menu &amp; Alt+Tab While Blocked</span>
+              <span class="badge badge-emerald">Hook Blocked</span>
+            </div>
+            <p class="threat-defense">A global Win32 <code>WH_KEYBOARD_LL</code> hook intercepts <code>Win</code>, <code>Win+Tab</code>, <code>Win+Ctrl+Left/Right/D</code>, <code>Ctrl+Esc</code>, <code>Alt+Tab</code>, <code>Alt+Esc</code>, <code>Ctrl+Shift+Esc</code>, and <code>Alt+F4</code>, while taskbars are hidden and all monitors are covered.</p>
+            <div class="threat-tech">WH_KEYBOARD_LL + Multi-Monitor DPI Covers + Shell_TrayWnd Lockout</div>
+          </div>
+
+          <div class="threat-card">
+            <div class="threat-top">
+              <span class="threat-attack">Pressing Ctrl+Alt+Del to Open Task Manager</span>
+              <span class="badge badge-emerald">Neutralized</span>
+            </div>
+            <p class="threat-defense">Windows reserves the kernel SAS interrupt itself, so ADGateKeeper applies user-scoped Windows policy (<code>DisableTaskMgr=1</code>, <code>DisableLockWorkstation=1</code>) during an enforced block — removing Task Manager &amp; Lock from the SAS screen while the forced <code>WTSLogoffSession</code> countdown continues and restores settings cleanly on logoff.</p>
+            <div class="threat-tech">HKU\&lt;UserSID&gt;\...\Policies\System + Crash-Safe Backup Restore</div>
+          </div>
+
+          <div class="threat-card">
+            <div class="threat-top">
+              <span class="threat-attack">Stopping Service, Editing Config, or Clicking Admin UI</span>
+              <span class="badge badge-emerald">Blocked</span>
+            </div>
+            <p class="threat-defense">The Watchdog Service DACL grants interactive users read-only status, <code>agent-config.json</code> is locked via NTFS <code>icacls</code> (Users = Read-Only), and clicking <em>Configure / API Key</em> on the <code>SYSTEM</code> UI requires live Windows Admin credentials verified via <code>LogonUser</code> + UAC <code>TokenLinkedToken</code>.</p>
+            <div class="threat-tech">sc.exe sdset + icacls NTFS ACL + CredUIPromptForWindowsCredentials</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARCHITECTURE & COMPARISON -->
+    <section class="section section-alt" id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">System Architecture</span>
+          <h2>Centralized Control, Zero Shared-Folder Hacks</h2>
+          <p>Lightweight REST + Server-Sent Events (SSE) over a single TCP port (default <code>5443</code>) replaces brittle SMB network shares.</p>
+        </div>
+
+        <div class="arch-card" style="margin-bottom: 42px;">
+          <div class="arch-diagram">
+            <div class="arch-box server-box">
+              <h3>ADGateKeeper Central Server</h3>
+              <div class="arch-sub">ASP.NET Core 10 · Windows Service · SQLite WAL</div>
+              <ul class="arch-list">
+                <li><strong>Atomic Session Lock:</strong> Per-user concurrency semaphore prevents simultaneous logon races</li>
+                <li><strong>Real-Time Web Command Center:</strong> Live SSE dashboard, Force Sign-Out, Admin Messages, Audit CSV</li>
+                <li><strong>Server Tray Monitor:</strong> Native Windows system tray icon &amp; desktop health widget</li>
+                <li><strong>Multi-Admin RBAC &amp; Keys:</strong> PBKDF2 passwords, HS256 JWTs, AES-GCM encrypted API key reveal</li>
+              </ul>
+            </div>
+
+            <div class="arch-bridge">
+              <span class="bridge-tag">HTTPS / HTTP</span>
+              <div class="bridge-line"></div>
+              <span class="bridge-tag">X-Api-Key + SSE</span>
+            </div>
+
+            <div class="arch-box endpoint-box">
+              <h3>Windows Endpoint Workstations</h3>
+              <div class="arch-sub">Boot SYSTEM Watchdog + SYSTEM-Protected WPF Agent</div>
+              <ul class="arch-list">
+                <li><strong>Boot Watchdog Service:</strong> Starts before logon, spawns protected Agent in Session <code>N</code> via <code>TokenSessionId</code></li>
+                <li><strong>Authentic AD Identity:</strong> Captures real user SID &amp; AD Security Groups via <code>WTSQueryUserToken</code></li>
+                <li><strong>Kiosk Block &amp; Logoff:</strong> Unclosable full-screen countdown + native <code>WTSLogoffSession</code></li>
+                <li><strong>Live Key Hot-Reload:</strong> Watches <code>agent-config.json</code> for zero-reboot API key rotation</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="compare-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th class="col-adgk">ADGateKeeper v1.1.0</th>
+                <th>PowerShell Flag-File Scripts</th>
+                <th>Legacy Microsoft LimitLogin</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Concurrency Store</td>
+                <td class="col-adgk"><span class="chk-yes">✓</span> Atomic SQLite WAL Database</td>
+                <td><span class="chk-no">✗</span> Fragile SMB share text files</td>
+                <td><span class="chk-warn">!</span> Deprecated IIS / AD schema extension</td>
+              </tr>
+              <tr>
+                <td>Custom Limits per User / AD Group / Machine</td>
+                <td class="col-adgk"><span class="chk-yes">✓</span> Full hierarchical overrides (1, 2, 3, Exempt)</td>
+                <td><span class="chk-warn">!</span> Manual hardcoded script edits</td>
+                <td><span class="chk-warn">!</span> Basic AD quota only</td>
+              </tr>
+              <tr>
+                <td>Crash / Power-Loss Slot Recovery</td>
+                <td class="col-adgk"><span class="chk-yes">✓</span> Automatic Stale Session Reaper</td>
+                <td><span class="chk-no">✗</span> Orphaned lock files block users</td>
+                <td><span class="chk-no">✗</span> Stale sessions stick until manual clear</td>
+              </tr>
+              <tr>
+                <td>Standard-User Task Manager Tamper Resistance</td>
+                <td class="col-adgk"><span class="chk-yes">✓</span> Boot SYSTEM process + Protected DACL</td>
+                <td><span class="chk-no">✗</span> Killable user-context script</td>
+                <td><span class="chk-no">✗</span> Unsupported on modern Windows</td>
+              </tr>
+              <tr>
+                <td>Block-Screen Kiosk Lockdown</td>
+                <td class="col-adgk"><span class="chk-yes">✓</span> Blocks Start, Virtual Desktops, Alt+Tab &amp; SAS TaskMgr</td>
+                <td><span class="chk-no">✗</span> Dismissible message box</td>
+                <td><span class="chk-no">✗</span> Basic dialog</td>
+              </tr>
+              <tr>
+                <td>Real-Time Admin Console, Force Sign-Out &amp; Audit CSV</td>
+                <td class="col-adgk"><span class="chk-yes">✓</span> Built-in SSE Web Dashboard &amp; Server Tray</td>
+                <td><span class="chk-no">✗</span> None</td>
+                <td><span class="chk-no">✗</span> Discontinued (Windows Server 2003 era)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- DEPLOY & GPO COMMAND BUILDER -->
+    <section class="section" id="deploy">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Enterprise Deployment</span>
+          <h2>Interactive GPO &amp; CLI Command Builder</h2>
+          <p>Generate ready-to-paste silent installation, remote API key rotation, or uninstallation commands for Group Policy, SCCM, or Intune.</p>
+        </div>
+
+        <div class="builder-card" style="margin-bottom: 28px;">
+          <div class="builder-tabs" role="tablist">
+            <button type="button" class="tab-btn active" data-builder-mode="install">Silent Agent Rollout (GPO / Intune)</button>
+            <button type="button" class="tab-btn" data-builder-mode="relink">Rotate API Key on Deployed PCs</button>
+            <button type="button" class="tab-btn" data-builder-mode="server">Silent Server Setup</button>
+            <button type="button" class="tab-btn" data-builder-mode="uninstall">Silent Agent Uninstall</button>
+          </div>
+
+          <div class="builder-form" id="builderForm">
+            <div class="field">
+              <label for="bldServerUrl">Central Server URL</label>
+              <input id="bldServerUrl" type="text" value="http://10.10.10.10:5443" />
+            </div>
+            <div class="field">
+              <label for="bldApiKey">Agent API Key</label>
+              <input id="bldApiKey" type="text" value="adgk_YOUR_AGENT_API_KEY" />
+            </div>
+            <div class="field">
+              <label for="bldFailMode">Offline Fail Behavior</label>
+              <select id="bldFailMode">
+                <option value="FailOpen">FailOpen (Allow if server unreachable)</option>
+                <option value="FailClosed">FailClosed (Block if server unreachable)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="code-block-wrap">
+            <pre id="builderOutput"></pre>
+            <button type="button" class="btn btn-secondary btn-sm copy-btn-abs" id="copyBuilderBtn">Copy</button>
+          </div>
+        </div>
+
+        <!-- Quick Start Docs Tabs -->
+        <div class="builder-card">
+          <div class="builder-tabs">
+            <button type="button" class="tab-btn active" data-doc-tab="qs-server">1. Server Setup</button>
+            <button type="button" class="tab-btn" data-doc-tab="qs-agent">2. Endpoint Agent</button>
+            <button type="button" class="tab-btn" data-doc-tab="qs-sim">3. Safe Single-PC Lab</button>
+            <button type="button" class="tab-btn" data-doc-tab="qs-source">4. Build From Source</button>
+          </div>
+
+          <div class="doc-panel active" id="qs-server">
+            <div class="doc-steps">
+              <div class="step-box">
+                <span class="step-num">01</span>
+                <h4>Run Server Installer</h4>
+                <p>Run <code>ADGateKeeper-Server-Setup.exe</code> as Administrator on your management server or DC. Choose port (default <code>5443</code>), admin password, and default session limit.</p>
+              </div>
+              <div class="step-box">
+                <span class="step-num">02</span>
+                <h4>Copy Your Agent API Key</h4>
+                <p>Save the auto-generated <code>adgk_...</code> API key shown at setup completion (or generate &amp; reveal keys anytime in <strong>Keys &amp; Security</strong>).</p>
+              </div>
+              <div class="step-box">
+                <span class="step-num">03</span>
+                <h4>Configure Policies &amp; Admins</h4>
+                <p>Open <code>http://localhost:5443</code>, verify the <strong>Domain Admins Exemption</strong> rule, and add custom User/Group/Machine concurrency limits.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="doc-panel" id="qs-agent">
+            <div class="doc-steps">
+              <div class="step-box">
+                <span class="step-num">01</span>
+                <h4>Install on Windows Endpoints</h4>
+                <p>Run <code>ADGateKeeper-Agent-Setup.exe</code> interactively or via GPO/Intune silent switch pointing to your server IP (e.g., <code>http://10.10.10.10:5443</code>).</p>
+              </div>
+              <div class="step-box">
+                <span class="step-num">02</span>
+                <h4>Verify SYSTEM Protection</h4>
+                <p>Open the Agent Status window from the system tray and verify Watchdog status shows <code>Running (SYSTEM-Protected)</code>. Normal users cannot kill it in Task Manager.</p>
+              </div>
+              <div class="step-box">
+                <span class="step-num">03</span>
+                <h4>Rotate Keys Anytime</h4>
+                <p>Click <strong>Configure / API Key (Admin)</strong> on an endpoint (requires Admin credentials) or push <code>--set-config</code> via PSRemoting — agents hot-reload immediately.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="doc-panel" id="qs-sim">
+            <p style="color:var(--muted);margin-bottom:14px;">Test multi-PC blocking safely on a single PC without ever signing yourself out of Windows — either via the Web Dashboard's <strong>Simulate Login</strong> tool, or with two local simulated agents:</p>
+            <div class="code-block-wrap">
+              <pre id="simSnippet"># Simulated PC #1 (Allowed — appears in System Tray &amp; Command Center)
+.\dist\Agent\ADGateKeeper.Agent.exe --simulate --override-user "CORP\jdoe" --override-machine "WKSTN-01" --show-status
+
+# Simulated PC #2 (Blocked — safely previews the full-screen Block Window in Simulation Mode)
+.\dist\Agent\ADGateKeeper.Agent.exe --simulate --override-user "CORP\jdoe" --override-machine "WKSTN-02"</pre>
+              <button type="button" class="btn btn-secondary btn-sm copy-btn-abs" data-copy-target="simSnippet">Copy</button>
+            </div>
+          </div>
+
+          <div class="doc-panel" id="qs-source">
+            <p style="color:var(--muted);margin-bottom:14px;">Requires <strong>.NET 10 SDK</strong> on Windows x64. One command runs all 18 xUnit tests and builds both self-contained installers into <code>dist\</code>:</p>
+            <div class="code-block-wrap">
+              <pre id="srcSnippet">git clone https://github.com/MrTechTator-dev/ADGateKeeper.git
+cd ADGateKeeper
+.\build.ps1</pre>
+              <button type="button" class="btn btn-secondary btn-sm copy-btn-abs" data-copy-target="srcSnippet">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOADS (LIVE GITHUB RELEASES) -->
+    <section class="section section-alt" id="download">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Downloads</span>
+          <h2>Ready-to-Deploy Windows Installers</h2>
+          <p id="releaseSummaryLine">Self-contained Windows x64 executables bundled with the .NET 10 runtime — zero prerequisites required on your servers or endpoints.</p>
+        </div>
+
+        <div class="download-grid">
+          <div class="dl-card featured">
+            <div>
+              <div class="dl-head">
+                <div>
+                  <div class="dl-title">ADGateKeeper Central Server</div>
+                  <div class="dl-meta" id="serverAssetMeta">ADGateKeeper-Server-Setup.exe · v1.1.0 · ~159.6 MB · win-x64</div>
+                </div>
+                <span class="badge badge-blue">Server</span>
+              </div>
+              <ul class="dl-list">
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  ASP.NET Core 10 Windows Service + Embedded SQLite WAL Database
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  Real-Time SSE Web Command Center + Server System Tray Widget
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  Auto-configures Windows Firewall rule &amp; preserves DB on in-place upgrades
+                </li>
+              </ul>
+            </div>
+            <div class="dl-footer">
+              <a id="downloadServerBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.1.0/ADGateKeeper-Server-Setup.exe" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download Server Setup
+              </a>
+              <span class="dl-meta" id="serverDlCount">Windows Server 2019+ / Win 10+</span>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <div>
+              <div class="dl-head">
+                <div>
+                  <div class="dl-title">ADGateKeeper Endpoint Agent</div>
+                  <div class="dl-meta" id="agentAssetMeta">ADGateKeeper-Agent-Setup.exe · v1.1.0 · ~145.4 MB · win-x64</div>
+                </div>
+                <span class="badge badge-emerald">Workstations</span>
+              </div>
+              <ul class="dl-list">
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  Boot-started <code>SYSTEM</code> Watchdog Service + Non-Terminatable Agent
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  Kiosk Block Screen (blocks Start, Virtual Desktops, Alt+Tab &amp; SAS TaskMgr)
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  GUI Wizard + Silent <code>/silent</code> CLI for GPO / SCCM / Intune
+                </li>
+              </ul>
+            </div>
+            <div class="dl-footer">
+              <a id="downloadAgentBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.1.0/ADGateKeeper-Agent-Setup.exe" class="btn btn-emerald">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Download Agent Setup
+              </a>
+              <span class="dl-meta" id="agentDlCount">Windows 10 / 11 / Server x64</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="text-align:center;">
+          <a id="allReleasesLink" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
+            View all GitHub Releases &amp; checksums →
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHANGELOG & FAQ -->
+    <section class="section" id="changelog">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Release History</span>
+          <h2>Changelog</h2>
+          <p>Actively maintained with automated Windows x64 CI builds and full xUnit integration test coverage.</p>
+        </div>
+
+        <div class="changelog-list" style="max-width: 860px; margin: 0 auto 72px;">
+          <article class="release-entry">
+            <div class="release-entry-head">
+              <div>
+                <span class="badge badge-emerald" style="margin-right:8px;">Latest</span>
+                <strong style="font-size:18px;">v1.1.0 — SYSTEM Hardening &amp; Kiosk Block Lockdown</strong>
+              </div>
+              <a href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/tag/v1.1.0" target="_blank" rel="noopener" class="dl-meta">2026-12-23 · Release Notes →</a>
+            </div>
+            <ul>
+              <li>Boot-started <code>ADGateKeeperAgentService</code> now spawns <code>ADGateKeeper.Agent.exe</code> into user sessions as <code>NT AUTHORITY\SYSTEM</code> with a protected process DACL (<code>SYSTEM</code> &amp; <code>Administrators</code> only) — standard users cannot kill the agent or process tree in Task Manager.</li>
+              <li>Hardened Windows Service DACL (<code>sc.exe sdset</code>), anti-spoof 1.5s Watchdog loop, <code>WTSQueryUserToken</code> real user/AD group identity extraction, native Windows Admin credential prompt for config changes, and UIPI tray message filtering.</li>
+              <li>Added <code>KioskLockdownManager</code>: global <code>WH_KEYBOARD_LL</code> hook blocking Start Menu, Virtual Desktops (<code>Win+Tab</code>, <code>Win+Ctrl+Arrows/D</code>), <code>Alt+Tab</code>, <code>Ctrl+Shift+Esc</code>, and <code>Alt+F4</code>; multi-monitor opaque covers; Taskbar lockout; and user-scoped <code>Ctrl+Alt+Del</code> Task Manager/Lock neutralization with crash-safe restoration.</li>
+            </ul>
+          </article>
+
+          <article class="release-entry">
+            <div class="release-entry-head">
+              <div>
+                <strong style="font-size:18px;">v1.0.0 — Initial Enterprise Release</strong>
+              </div>
+              <a href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/tag/v1.0.0" target="_blank" rel="noopener" class="dl-meta">2026-12-20 · Release Notes →</a>
+            </div>
+            <ul>
+              <li>Central ASP.NET Core 10 + SQLite WAL Server, real-time SSE Web Command Center, Server Tray Monitor, and hierarchical policy engine (Machine &gt; User &gt; AD Group &gt; Global Default).</li>
+              <li>Real-time network disconnect detection, granular multi-admin RBAC, audit-logged AES-GCM API key reveal, admin-elevated endpoint key relinking with hot-reload, and standalone GUI/Silent installers.</li>
+            </ul>
+          </article>
+        </div>
+
+        <!-- FAQ -->
+        <div class="section-head" style="margin-bottom:32px;">
+          <span class="eyebrow">Questions</span>
+          <h2>Frequently Asked Questions</h2>
+        </div>
+
+        <div class="faq-list" id="faqList">
+          <div class="faq-item open">
+            <button type="button" class="faq-q" aria-expanded="true">
+              <span>Can I allow specific users or IT staff to have 2, 3, or unlimited simultaneous logins?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="faq-a">
+              Yes. You set a global default (typically <code>1</code>), then add override rules by <strong>Machine</strong> (supports wildcards like <code>RDS-*</code>), <strong>User</strong> (<code>CORP\jdoe</code> → max 2), or <strong>AD Security Group</strong> (e.g., <code>IT-Support</code> → max 3, <code>Domain Admins</code> → Exempt/Unlimited). Rules evaluate in strict precedence: Machine &gt; User &gt; AD Group &gt; Global Default.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q" aria-expanded="false">
+              <span>Can a normal user kill ADGateKeeper from Task Manager or switch desktops to bypass the block screen?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="faq-a">
+              No. Starting in v1.1.0, both the Watchdog Service and the interactive Endpoint Agent run as <code>NT AUTHORITY\SYSTEM</code> with a protected process DACL allowing termination only by <code>SYSTEM</code> or elevated <code>Administrators</code>. While a user is blocked, a low-level keyboard hook blocks Start Menu, Virtual Desktops (<code>Win+Tab</code>, <code>Win+Ctrl+Left/Right/D</code>), <code>Alt+Tab</code>, and <code>Ctrl+Shift+Esc</code>, all monitors are covered, and Task Manager is removed from the <code>Ctrl+Alt+Del</code> screen until logoff completes.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q" aria-expanded="false">
+              <span>What happens if a PC loses power, bluescreens, or has its network cable unplugged?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="faq-a">
+              Unlike shared-folder flag files that stay locked forever after a crash, ADGateKeeper relies on periodic heartbeats. Within ~35 seconds of an unplugged cable, the dashboard flags the workstation as <code>Network Disconnected</code> / <code>Unreachable</code>, and once the configurable Stale Session Timeout expires (default 90 seconds), the Stale Session Reaper automatically releases the user's slot.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q" aria-expanded="false">
+              <span>How many endpoints and users can one Central Server handle?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="faq-a">
+              Because SQLite runs in WAL mode with lightweight indexed heartbeats (default every 30 seconds), a single modest Windows VM (2–4 vCPU, 2 GB RAM) comfortably serves <strong>1,000–3,000+ concurrent endpoints</strong>. You can also tune heartbeat intervals from the Web Command Center for even larger fleets.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-q" aria-expanded="false">
+              <span>Do all agents share one API key, and how do I rotate keys?</span>
+              <svg class="faq-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="faq-a">
+              You can deploy one shared fleet key or generate separate API keys per site, OU, or department in <strong>Keys &amp; Security</strong> and revoke any key independently. Existing endpoints can be relinked to a new key without reinstalling via the Agent's <strong>Configure / API Key (Admin)</strong> dialog or silently via <code>ADGateKeeper.Agent.exe --set-config</code> — agents hot-reload immediately with zero reboot.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-inner">
+        <a href="#top" class="brand">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L20 5.5V11.5C20 16.9 16.6 21 12 22.5C7.4 21 4 16.9 4 11.5V5.5L12 2Z"/>
+              <polyline points="9 12.2 11.2 14.4 15.5 9.8"/>
+            </svg>
+          </span>
+          <span>ADGateKeeper</span>
+        </a>
+
+        <div class="footer-links">
+          <a href="https://github.com/MrTechTator-dev/ADGateKeeper" target="_blank" rel="noopener">GitHub Repo</a>
+          <a href="https://github.com/MrTechTator-dev/ADGateKeeper/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/MrTechTator-dev/ADGateKeeper/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+          <a href="https://github.com/MrTechTator-dev/ADGateKeeper/blob/main/docs/GPO-Deployment.md" target="_blank" rel="noopener">GPO Guide</a>
+          <a href="https://github.com/MrTechTator-dev/ADGateKeeper/issues" target="_blank" rel="noopener">Issues</a>
+          <a href="https://github.com/MrTechTator-dev/ADGateKeeper/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        </div>
+      </div>
+
+      <div class="footer-copy">
+        <span>Open-source Windows Concurrent Login Limiter · Built with .NET 10, ASP.NET Core, SQLite WAL &amp; WPF.</span>
+        <span>© 2026 ADGateKeeper · Maintained by <a href="https://github.com/MrTechTator-dev" target="_blank" rel="noopener">MrTechTator-dev</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

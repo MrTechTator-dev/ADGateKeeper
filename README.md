@@ -1,5 +1,7 @@
 # ADGateKeeper — Centralized Windows Concurrent Login Limiter
 
+🌐 **Official Website & Live Interactive Simulator:** https://mrtechtator-dev.github.io/ADGateKeeper/
+
 **ADGateKeeper** is a modern, database-backed enterprise replacement for Microsoft LimitLogin and fragile PowerShell flag-file scripts. It enforces concurrent Windows workstation login limits across Active Directory and workgroup endpoints using a centralized server, SQLite WAL database, real-time web console, server desktop tray monitor, Windows Startup Agent, tamper-resistant `SYSTEM` Watchdog Service, and standalone GUI/Silent installers.
 
 ---
