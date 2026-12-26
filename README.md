@@ -1,42 +1,46 @@
-# ADGateKeeper — Centralized Windows Concurrent Login Limiter
+<p align="center">
+  <a href="https://mrtechtator-dev.github.io/ADGateKeeper/">
+    <img src="docs/assets/banner.svg" alt="ADGateKeeper — Centralized Windows Concurrent Login Limiter" width="100%" />
+  </a>
+</p>
 
-🌐 **Official Website & Live Interactive Simulator:** https://mrtechtator-dev.github.io/ADGateKeeper/
+<p align="center">
+  <a href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/latest">
+    <img src="https://img.shields.io/github/v/release/MrTechTator-dev/ADGateKeeper?style=for-the-badge&color=10b981&label=Release" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/MrTechTator-dev/ADGateKeeper/actions/workflows/release.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/MrTechTator-dev/ADGateKeeper/release.yml?branch=main&style=for-the-badge&label=CI%20Build" alt="CI Build Status" />
+  </a>
+  <a href="https://mrtechtator-dev.github.io/ADGateKeeper/">
+    <img src="https://img.shields.io/badge/Website-Live%20Demo-2563eb?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Website & Simulator" />
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Windows%20x64-0ea5e9?style=for-the-badge" alt="Windows x64" />
+  <img src="https://img.shields.io/badge/.NET-10.0-6366f1?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-334155?style=for-the-badge" alt="MIT License" />
+  </a>
+</p>
 
-**ADGateKeeper** is a modern, database-backed enterprise replacement for Microsoft LimitLogin and fragile PowerShell flag-file scripts. It enforces concurrent Windows workstation login limits across Active Directory and workgroup endpoints using a centralized server, SQLite WAL database, real-time web console, server desktop tray monitor, Windows Startup Agent, tamper-resistant `SYSTEM` Watchdog Service, and standalone GUI/Silent installers.
+<p align="center">
+  <a href="https://mrtechtator-dev.github.io/ADGateKeeper/#demo"><strong>Interactive Simulator</strong></a> ·
+  <a href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/latest"><strong>Download Installers</strong></a> ·
+  <a href="#architecture-overview"><strong>Architecture</strong></a> ·
+  <a href="#key-features"><strong>Features</strong></a> ·
+  <a href="docs/GPO-Deployment.md"><strong>GPO Deployment</strong></a> ·
+  <a href="CHANGELOG.md"><strong>Changelog</strong></a>
+</p>
+
+---
+
+**ADGateKeeper** is a modern, database-backed enterprise replacement for Microsoft LimitLogin and fragile PowerShell flag-file scripts. It enforces concurrent Windows workstation login limits across Active Directory and workgroup endpoints using a centralized server, SQLite WAL database, real-time web console, server desktop tray monitor, tamper-resistant boot-time `SYSTEM` Watchdog Service & Endpoint Agent, kiosk block-screen lockdown, and standalone GUI/Silent installers.
 
 ---
 
 ## Architecture Overview
 
-```
-┌────────────────────────────────────────────────────────────────────────────┐
-│                    ADGateKeeper Central Server                             │
-│  ASP.NET Core 10 · Windows Service · SQLite WAL DB · SSE · Web Dashboard   │
-│  + ADGateKeeper.ServerTray (Server System Tray Icon & Desktop Widget)      │
-│  • Atomic per-user concurrency lock (prevents simultaneous login races)    │
-│  • Hierarchical Policies: Machine > User > AD Group > Global Default       │
-│  • Real-Time Network Disconnection Detection & Stale Session Reaper        │
-│  • Multi-Admin Granular RBAC & Audit-Logged Encrypted API Key Reveal       │
-│  • Real-Time Command Push (Force Sign-Out, Admin Messages) + Audit CSV     │
-└────────────────────────────────────┬───────────────────────────────────────┘
-                                     │ HTTPS / HTTP + X-Api-Key + SSE
-          ┌──────────────────────────┴──────────────────────────┐
-          ▼                                                     ▼
-┌─────────────────────────────┐                       ┌─────────────────────────────┐
-│  Endpoint PC #1             │                       │  Endpoint PC #2             │
-│  • ADGateKeeperAgentService │                       │  • ADGateKeeperAgentService │
-│    (Boot SYSTEM Watchdog)   │                       │    (Boot SYSTEM Watchdog)   │
-│    - Starts on OS boot      │                       │    - Hardened Service DACL  │
-│    - Spawns Agent as SYSTEM │                       │    - 1.5s session monitor   │
-│      with protected DACL    │                       │  • ADGateKeeper.Agent.exe   │
-│  • ADGateKeeper.Agent.exe   │                       │    (SYSTEM in User Session) │
-│    (SYSTEM in User Session) │                       │    - Limit exceeded!        │
-│    - Unkillable by standard │                       │    - Kiosk lockdown (blocks │
-│      users in Task Manager  │                       │      Start, Win+Tab, Virt.  │
-│    - WTS user/AD group ID   │                       │      Desktops, Alt+Tab &    │
-│    - Admin CredUI key relink│                       │      Ctrl+Alt+Del TaskMgr)  │
-└─────────────────────────────┘                       └─────────────────────────────┘
-```
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="ADGateKeeper System Architecture Diagram" width="100%" />
+</p>
 
 ---
 
@@ -55,6 +59,8 @@
 | `tests/ADGateKeeper.Tests` | Automated xUnit integration tests (concurrency races, policy hierarchy, stale reaping, network disconnect detection, RBAC, API key reveal, auth) |
 | `scripts/Deploy-Agent-GPO.ps1` | Active Directory GPO Startup deployment script |
 | `docs/GPO-Deployment.md` | Enterprise Active Directory / GPO / SCCM rollout guide |
+| `docs/assets/` | Vector hero banner (`banner.svg`) and architecture diagram (`architecture.svg`) |
+| `site/` | Official GitHub Pages website & interactive multi-PC login simulator |
 
 ---
 

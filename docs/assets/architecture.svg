@@ -1,0 +1,232 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-label="ADGateKeeper System Architecture Diagram">
+  <defs>
+    <linearGradient id="canvasBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050914"/>
+      <stop offset="100%" stop-color="#0b1326"/>
+    </linearGradient>
+
+    <radialGradient id="topAura" cx="50%" cy="12%" r="55%">
+      <stop offset="0%" stop-color="#2563eb" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="serverAccent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+
+    <linearGradient id="busLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#ef4444"/>
+    </linearGradient>
+
+    <pattern id="archGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#94a3b8" stroke-opacity="0.05" stroke-width="1"/>
+    </pattern>
+
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+
+    <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#10b981"/>
+    </marker>
+
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#ef4444"/>
+    </marker>
+
+    <clipPath id="archClip">
+      <rect x="0" y="0" width="1200" height="720" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#archClip)">
+    <!-- Background -->
+    <rect x="0" y="0" width="1200" height="720" fill="url(#canvasBg)"/>
+    <rect x="0" y="0" width="1200" height="720" fill="url(#archGrid)"/>
+    <rect x="0" y="0" width="1200" height="720" fill="url(#topAura)"/>
+
+    <!-- Diagram Header Bar -->
+    <text x="36" y="38" fill="#38bdf8" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="11.5" font-weight="700" letter-spacing="1.4">SYSTEM ARCHITECTURE · ADGATEKEEPER v1.1.0</text>
+    <text x="1164" y="38" text-anchor="end" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="11">ASP.NET Core 10 · SQLite WAL · Boot SYSTEM Watchdog</text>
+    <line x1="36" y1="50" x2="1164" y2="50" stroke="#1e293b" stroke-width="1"/>
+
+    <!-- ================================================================ -->
+    <!-- TIER 1: MANAGEMENT INTERFACES (Web Command Center + ServerTray)  -->
+    <!-- ================================================================ -->
+    <!-- Web Command Center -->
+    <g transform="translate(88, 68)">
+      <rect x="0" y="0" width="484" height="82" rx="12" fill="#0f172a" stroke="#3b82f6" stroke-opacity="0.45" stroke-width="1.3"/>
+      <rect x="14" y="16" width="38" height="38" rx="9" fill="#2563eb" fill-opacity="0.18" stroke="#3b82f6" stroke-opacity="0.4"/>
+      <!-- Globe/Console icon -->
+      <circle cx="33" cy="35" r="10" fill="none" stroke="#60a5fa" stroke-width="1.7"/>
+      <line x1="23" y1="35" x2="43" y2="35" stroke="#60a5fa" stroke-width="1.4"/>
+      <ellipse cx="33" cy="35" rx="4.5" ry="10" fill="none" stroke="#60a5fa" stroke-width="1.4"/>
+
+      <text x="64" y="29" fill="#f8fafc" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Admin Web Command Center</text>
+      <rect x="364" y="13" width="106" height="20" rx="10" fill="#3b82f6" fill-opacity="0.16" stroke="#3b82f6" stroke-opacity="0.4"/>
+      <text x="417" y="26.5" text-anchor="middle" fill="#93c5fd" font-family="Consolas, Menlo, monospace" font-size="10" font-weight="700">REAL-TIME SSE</text>
+      <text x="64" y="49" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">Multi-Admin RBAC · Live Sessions · Force Sign-Out · Policy Editor</text>
+      <text x="64" y="67" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="11">Audit CSV Export · Encrypted API Key Reveal · Login Simulator</text>
+    </g>
+
+    <!-- Server Tray Monitor -->
+    <g transform="translate(628, 68)">
+      <rect x="0" y="0" width="484" height="82" rx="12" fill="#0f172a" stroke="#06b6d4" stroke-opacity="0.45" stroke-width="1.3"/>
+      <rect x="14" y="16" width="38" height="38" rx="9" fill="#06b6d4" fill-opacity="0.16" stroke="#06b6d4" stroke-opacity="0.4"/>
+      <!-- Monitor icon -->
+      <rect x="22" y="25" width="22" height="15" rx="2.5" fill="none" stroke="#38bdf8" stroke-width="1.8"/>
+      <line x1="29" y1="44" x2="37" y2="44" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="33" y1="40" x2="33" y2="44" stroke="#38bdf8" stroke-width="1.8"/>
+
+      <text x="64" y="29" fill="#f8fafc" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Server Tray Monitor (ServerTray)</text>
+      <rect x="374" y="13" width="96" height="20" rx="10" fill="#06b6d4" fill-opacity="0.16" stroke="#06b6d4" stroke-opacity="0.4"/>
+      <text x="422" y="26.5" text-anchor="middle" fill="#67e8f9" font-family="Consolas, Menlo, monospace" font-size="10" font-weight="700">LOCAL WIDGET</text>
+      <text x="64" y="49" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">Windows System Tray Icon · Desktop Health &amp; Session Counter</text>
+      <text x="64" y="67" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="11">Quick Service Start/Restart · Loopback /health/details API</text>
+    </g>
+
+    <!-- Connectors Tier 1 -> Tier 2 -->
+    <line x1="330" y1="150" x2="330" y2="188" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrowBlue)" marker-start="url(#arrowBlue)"/>
+    <rect x="234" y="158" width="192" height="20" rx="10" fill="#070c18" stroke="#1e293b"/>
+    <text x="330" y="171.5" text-anchor="middle" fill="#93c5fd" font-family="Consolas, Menlo, monospace" font-size="10">HTTPS/HTTP · HS256 JWT + SSE</text>
+
+    <line x1="870" y1="150" x2="870" y2="188" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrowBlue)"/>
+    <rect x="780" y="158" width="180" height="20" rx="10" fill="#070c18" stroke="#1e293b"/>
+    <text x="870" y="171.5" text-anchor="middle" fill="#67e8f9" font-family="Consolas, Menlo, monospace" font-size="10">127.0.0.1 /health/details</text>
+
+    <!-- ================================================================ -->
+    <!-- TIER 2: CENTRAL CONTROL PLANE (ADGateKeeper Central Server)      -->
+    <!-- ================================================================ -->
+    <g transform="translate(88, 194)">
+      <rect x="0" y="0" width="1024" height="148" rx="14" fill="#0d172e" stroke="#3b82f6" stroke-opacity="0.65" stroke-width="1.8"/>
+      <rect x="0" y="0" width="1024" height="4" rx="2" fill="url(#serverAccent)"/>
+
+      <!-- Header -->
+      <text x="24" y="32" fill="#f8fafc" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="800">ADGateKeeper Central Server</text>
+      <text x="304" y="32" fill="#38bdf8" font-family="Consolas, Menlo, monospace" font-size="12">· ADGateKeeperServer Windows Service (Port 5443)</text>
+      <rect x="884" y="14" width="118" height="22" rx="11" fill="#10b981" fill-opacity="0.16" stroke="#10b981" stroke-opacity="0.45"/>
+      <text x="943" y="28.5" text-anchor="middle" fill="#34d399" font-family="Consolas, Menlo, monospace" font-size="10.5" font-weight="700">CONTROL PLANE</text>
+
+      <!-- 4 Inner Sub-Modules -->
+      <!-- Module 1: SQLite WAL -->
+      <g transform="translate(22, 48)">
+        <rect x="0" y="0" width="232" height="84" rx="10" fill="#070d1b" stroke="#25334d" stroke-width="1"/>
+        <text x="14" y="23" fill="#60a5fa" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700">SQLite WAL Database</text>
+        <text x="14" y="42" fill="#cbd5e1" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Atomic per-user semaphore lock</text>
+        <text x="14" y="59" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Prevents simultaneous login races</text>
+        <text x="14" y="74" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="10">UTC ISO-8601 · Auto-Migrations</text>
+      </g>
+
+      <!-- Module 2: Policy Engine -->
+      <g transform="translate(270, 48)">
+        <rect x="0" y="0" width="232" height="84" rx="10" fill="#070d1b" stroke="#25334d" stroke-width="1"/>
+        <text x="14" y="23" fill="#34d399" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700">Hierarchical Policy Engine</text>
+        <text x="14" y="42" fill="#cbd5e1" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Machine &gt; User &gt; AD Group</text>
+        <text x="14" y="59" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Custom limits (1, 2, 3, Exempt)</text>
+        <text x="14" y="74" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="10">Enforce · WarnOnly · Self-Disconnect</text>
+      </g>
+
+      <!-- Module 3: Network & Stale Reaper -->
+      <g transform="translate(518, 48)">
+        <rect x="0" y="0" width="232" height="84" rx="10" fill="#070d1b" stroke="#25334d" stroke-width="1"/>
+        <text x="14" y="23" fill="#fbbf24" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700">Network &amp; Stale Reaper</text>
+        <text x="14" y="42" fill="#cbd5e1" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Detects unplugged cables (~35s)</text>
+        <text x="14" y="59" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Auto-releases crashed PC slots</text>
+        <text x="14" y="74" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="10">Zero orphaned SMB flag files</text>
+      </g>
+
+      <!-- Module 4: Auth & Realtime Bus -->
+      <g transform="translate(766, 48)">
+        <rect x="0" y="0" width="236" height="84" rx="10" fill="#070d1b" stroke="#25334d" stroke-width="1"/>
+        <text x="14" y="23" fill="#38bdf8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700">Security &amp; SSE Command Bus</text>
+        <text x="14" y="42" fill="#cbd5e1" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">PBKDF2 · SHA-256 X-Api-Key</text>
+        <text x="14" y="59" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">AES-GCM encrypted key reveal</text>
+        <text x="14" y="74" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="10">Push: ForceLogoff · AdminMsg</text>
+      </g>
+    </g>
+
+    <!-- ================================================================ -->
+    <!-- PROTOCOL BUS BETWEEN SERVER AND ENDPOINTS                        -->
+    <!-- ================================================================ -->
+    <line x1="600" y1="342" x2="600" y2="376" stroke="#38bdf8" stroke-width="2"/>
+    <path d="M 328 410 L 328 376 L 872 376 L 872 410" fill="none" stroke="url(#busLine)" stroke-width="2.2"/>
+    <line x1="328" y1="398" x2="328" y2="413" stroke="#10b981" stroke-width="2.2" marker-end="url(#arrowEmerald)"/>
+    <line x1="872" y1="398" x2="872" y2="413" stroke="#ef4444" stroke-width="2.2" marker-end="url(#arrowRed)"/>
+
+    <!-- Protocol Pill -->
+    <rect x="404" y="363" width="392" height="26" rx="13" fill="#070c18" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.2"/>
+    <text x="600" y="380" text-anchor="middle" fill="#e2e8f0" font-family="Consolas, Menlo, monospace" font-size="11" font-weight="600">HTTPS / HTTP · X-Api-Key · Check-In, Heartbeat &amp; SSE</text>
+
+    <!-- ================================================================ -->
+    <!-- TIER 3: PROTECTED WINDOWS ENDPOINTS                              -->
+    <!-- ================================================================ -->
+    <!-- LEFT: ENDPOINT PC #1 (ALLOWED) -->
+    <g transform="translate(88, 418)">
+      <rect x="0" y="0" width="484" height="246" rx="14" fill="#0c1527" stroke="#10b981" stroke-opacity="0.6" stroke-width="1.6"/>
+      <rect x="0" y="0" width="484" height="4" rx="2" fill="#10b981"/>
+
+      <text x="20" y="31" fill="#f8fafc" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="800">Endpoint PC #1 — WKSTN-FIN-01</text>
+      <rect x="352" y="13" width="114" height="22" rx="11" fill="#10b981" fill-opacity="0.18" stroke="#10b981" stroke-opacity="0.5"/>
+      <text x="409" y="27.5" text-anchor="middle" fill="#34d399" font-family="Consolas, Menlo, monospace" font-size="10.5" font-weight="700">ALLOWED (1/1)</text>
+
+      <!-- Watchdog Sub-box -->
+      <rect x="18" y="46" width="448" height="82" rx="10" fill="#070d1b" stroke="#1e293b" stroke-width="1"/>
+      <text x="32" y="67" fill="#34d399" font-family="Consolas, Menlo, monospace" font-size="12" font-weight="700">ADGateKeeperAgentService (Boot SYSTEM Watchdog)</text>
+      <text x="32" y="86" fill="#cbd5e1" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• Starts automatically at OS boot with hardened Service DACL</text>
+      <text x="32" y="104" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• 1.5s anti-spoof loop spawns Agent into Session N via TokenSessionId</text>
+      <text x="32" y="120" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="10.5">NTFS ACL: agent-config.json Read-Only for standard users</text>
+
+      <!-- Agent Sub-box -->
+      <rect x="18" y="140" width="448" height="90" rx="10" fill="#070d1b" stroke="#10b981" stroke-opacity="0.35" stroke-width="1"/>
+      <text x="32" y="161" fill="#93c5fd" font-family="Consolas, Menlo, monospace" font-size="12" font-weight="700">ADGateKeeper.Agent.exe (SYSTEM in User Session)</text>
+      <text x="32" y="180" fill="#cbd5e1" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• Protected DACL (SY/BA only) — Access Denied in normal Task Mgr</text>
+      <text x="32" y="198" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• WTSQueryUserToken captures real AD User, SID &amp; Security Groups</text>
+      <text x="32" y="216" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• UIPI-safe Tray · Lock/Logoff hooks · Admin CredUI Key Relink</text>
+    </g>
+
+    <!-- RIGHT: ENDPOINT PC #2 (BLOCKED / KIOSK LOCKED) -->
+    <g transform="translate(628, 418)">
+      <rect x="0" y="0" width="484" height="246" rx="14" fill="#140d19" stroke="#ef4444" stroke-opacity="0.65" stroke-width="1.6"/>
+      <rect x="0" y="0" width="484" height="4" rx="2" fill="#ef4444"/>
+
+      <text x="20" y="31" fill="#f8fafc" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="800">Endpoint PC #2 — WKSTN-FIN-02</text>
+      <rect x="342" y="13" width="124" height="22" rx="11" fill="#ef4444" fill-opacity="0.2" stroke="#ef4444" stroke-opacity="0.55"/>
+      <text x="404" y="27.5" text-anchor="middle" fill="#f87171" font-family="Consolas, Menlo, monospace" font-size="10.5" font-weight="700">BLOCKED (2/1)</text>
+
+      <!-- Watchdog Sub-box -->
+      <rect x="18" y="46" width="448" height="68" rx="10" fill="#0d0914" stroke="#3b1d28" stroke-width="1"/>
+      <text x="32" y="67" fill="#fca5a5" font-family="Consolas, Menlo, monospace" font-size="12" font-weight="700">ADGateKeeperAgentService (Boot SYSTEM Watchdog)</text>
+      <text x="32" y="86" fill="#cbd5e1" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• Non-terminatable by normal users · enforces server logoff sync</text>
+      <text x="32" y="103" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• Guarantees immediate WTSLogoffSession even if tampered</text>
+
+      <!-- Kiosk Block Sub-box -->
+      <rect x="18" y="126" width="448" height="104" rx="10" fill="#0d0914" stroke="#ef4444" stroke-opacity="0.45" stroke-width="1"/>
+      <text x="32" y="147" fill="#f87171" font-family="Consolas, Menlo, monospace" font-size="12" font-weight="700">KioskLockdownManager + Full-Screen BlockWindow</text>
+      <text x="32" y="166" fill="#e2e8f0" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• WH_KEYBOARD_LL blocks Start, Win+Tab, Virtual Desktops, Alt+Tab</text>
+      <text x="32" y="184" fill="#cbd5e1" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• Multi-monitor opaque covers + Taskbar hide &amp; 250ms focus guard</text>
+      <text x="32" y="202" fill="#cbd5e1" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">• SAS Policy disables Ctrl+Alt+Del TaskMgr &amp; Lock (auto-restored)</text>
+      <text x="32" y="220" fill="#fca5a5" font-family="Consolas, Menlo, monospace" font-size="11">→ Countdown hits 0s: WTSLogoffSession signs out Windows</text>
+    </g>
+
+    <!-- Bottom Legend Bar -->
+    <g transform="translate(88, 682)">
+      <circle cx="8" cy="8" r="5" fill="#3b82f6"/>
+      <text x="20" y="12" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Central Control Plane &amp; Management</text>
+
+      <circle cx="272" cy="8" r="5" fill="#10b981"/>
+      <text x="284" y="12" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Protected Allowed Session (SYSTEM)</text>
+
+      <circle cx="536" cy="8" r="5" fill="#ef4444"/>
+      <text x="548" y="12" fill="#94a3b8" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5">Enforced Kiosk Block &amp; Forced Logoff</text>
+
+      <text x="1024" y="12" text-anchor="end" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="11">github.com/MrTechTator-dev/ADGateKeeper</text>
+    </g>
+
+    <!-- Outer frame -->
+    <rect x="1" y="1" width="1198" height="718" rx="15" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+  </g>
+</svg>
