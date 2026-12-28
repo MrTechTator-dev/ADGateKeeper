@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.3.2] - 2026-12-28
+
+### Fixed
+- **Automatic `SYSTEM` Service Unlock During Upgrades/Uninstalls (Fixes `sc.exe CreateService FAILED 1073`):**
+  - Fixed an upgrade/uninstall failure (`[SC] CreateService FAILED 1073: The specified service already exists`) when running `ADGateKeeper-Agent-Setup.exe` over a stopped `SYSTEM`-hardened `ADGateKeeperAgentService` whose SDDL denies `WRITE_DAC`/`DELETE` to `BUILTIN\Administrators`.
+  - Added `SetupEngine.UnlockServiceViaSystemTaskAsync` — a transient 1-second one-shot `NT AUTHORITY\SYSTEM` scheduled task (locale-independent `/SC ONSTART` + immediate `/Run` + immediate `/Delete`) that cleanly unlocks any stopped/stuck hardened service, restores maintenance SDDL and directory ACLs, and removes the prior registration automatically.
+  - Added resilient in-place `sc.exe config` fallback (plus clear guidance if `services.msc` holds a `1072` marked-for-delete handle) and guaranteed `ServiceName` initialization in `HardenedWindowsServiceLifetime`.
+
+---
+
 ## [1.3.1] - 2026-12-28
 
 ### Fixed

@@ -98,21 +98,23 @@ public static class AgentInstallerLogic
             // copy of ADGateKeeper.Agent.exe; the boot-started SYSTEM Watchdog Service injects the protected SYSTEM Agent.
             SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(70, m));
 
+            // Write guardian.ps1 & register Guardian task BEFORE Watchdog starts locking ProgramData ACLs
+            // (.maintenance marker remains set until ClearMaintenanceMarker so Guardian stays idle during install)
+            await SetupEngine.InstallWatchdogGuardianTaskAsync(ServiceName, m => Log(74, m));
+
             SetupEngine.ClearMaintenanceMarker();
             await SetupEngine.InstallAndStartServiceAsync(
                 ServiceName,
                 "ADGateKeeper Endpoint Watchdog Service",
                 "Tamper-resistant SYSTEM boot watchdog service for ADGateKeeper concurrent login enforcement.",
                 serviceExe,
-                m => Log(78, m),
+                m => Log(82, m),
                 tamperHardened: true);
 
             if (opts.HardenConfigAcl)
             {
-                await SetupEngine.LockDownAgentDirectoriesAsync(opts.InstallDir, dataDir, m => Log(86, m));
+                await SetupEngine.LockDownAgentDirectoriesAsync(opts.InstallDir, dataDir, m => Log(92, m));
             }
-
-            await SetupEngine.InstallWatchdogGuardianTaskAsync(ServiceName, m => Log(92, m));
         }
         else if (opts.RegisterStartupApp)
         {

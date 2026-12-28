@@ -18,6 +18,10 @@ public sealed class HardenedWindowsServiceLifetime : WindowsServiceLifetime
         IOptions<WindowsServiceLifetimeOptions> windowsServiceOptionsAccessor)
         : base(environment, applicationLifetime, loggerFactory, optionsAccessor, windowsServiceOptionsAccessor)
     {
+        if (string.IsNullOrWhiteSpace(ServiceName))
+            ServiceName = string.IsNullOrWhiteSpace(windowsServiceOptionsAccessor.Value.ServiceName)
+                ? WatchdogWorker.ServiceName
+                : windowsServiceOptionsAccessor.Value.ServiceName;
         CanStop = false;
         CanPauseAndContinue = false;
         CanShutdown = true;

@@ -177,7 +177,13 @@ public static class SetupEngine
         }
 
         log($"Removing Windows Service registration '{serviceName}'...");
-        await RunProcessAsync("sc.exe", $"delete \"{serviceName}\"", log, ignoreFailure: true);
+        var delRc = await RunProcessAsync("sc.exe", $"delete \"{serviceName}\"", log, ignoreFailure: true);
+
+        if (delRc == 5)
+        {
+            log($"Service '{serviceName}' is protected by SYSTEM-only SDDL; invoking authorized SYSTEM unlock...");
+            await UnlockServiceViaSystemTaskAsync(serviceName, log);
+        }
 
         // Wait until Windows SCM finishes removing the deleted service to avoid ERROR_SERVICE_MARKED_FOR_DELETE (1072)
         for (var i = 0; i < 16; i++)
@@ -185,6 +191,85 @@ public static class SetupEngine
             await Task.Delay(500);
             if (!ServiceExists(serviceName))
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Runs a transient 1-second one-shot NT AUTHORITY\SYSTEM task (only creatable by elevated Administrators)
+    /// to unlock a stopped/stuck SYSTEM-hardened service and restore Maintenance SDDL &amp; NTFS ACLs cleanly.
+    /// </summary>
+    public static async Task UnlockServiceViaSystemTaskAsync(
+        string serviceName,
+        Action<string> log,
+        string? installDir = null,
+        string? dataDir = null)
+    {
+        const string tempTaskName = @"\ADGateKeeper\MaintenanceUnlock";
+        var marker = ProcessHardening.MaintenanceMarkerPath;
+        var markerDir = Path.GetDirectoryName(marker) ?? string.Empty;
+
+        var tempScript = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "Temp",
+            $"adgk-unlock-{Guid.NewGuid():N}.ps1");
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue'");
+        if (!string.IsNullOrWhiteSpace(markerDir))
+            sb.AppendLine($"New-Item -ItemType Directory -Path '{EscapePs(markerDir)}' -Force | Out-Null");
+        sb.AppendLine($"Set-Content -Path '{EscapePs(marker)}' -Value 'maintenance' -Force");
+        sb.AppendLine($"sc.exe sdset \"{serviceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\" | Out-Null");
+        sb.AppendLine($"sc.exe config \"{serviceName}\" start= demand | Out-Null");
+        sb.AppendLine($"Stop-Service -Name '{EscapePs(serviceName)}' -Force");
+        sb.AppendLine("Get-Process -Name ADGateKeeper.Agent,ADGateKeeper.AgentService | Stop-Process -Force");
+        sb.AppendLine($"sc.exe delete \"{serviceName}\" | Out-Null");
+        if (!string.IsNullOrWhiteSpace(installDir))
+            sb.AppendLine($"icacls.exe \"{installDir.TrimEnd('\\')}\" /grant \"*S-1-5-18:(OI)(CI)(F)\" \"*S-1-5-32-544:(OI)(CI)(F)\" /T /C /Q | Out-Null");
+        if (!string.IsNullOrWhiteSpace(dataDir))
+            sb.AppendLine($"icacls.exe \"{dataDir.TrimEnd('\\')}\" /grant \"*S-1-5-18:(OI)(CI)(F)\" \"*S-1-5-32-544:(OI)(CI)(F)\" /T /C /Q | Out-Null");
+
+        // Keep /TR strictly under Windows schtasks.exe 261-character limit by executing a short temp .ps1 file
+        var taskCmd = $"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \\\"{tempScript}\\\"";
+
+        try
+        {
+            var tempDir = Path.GetDirectoryName(tempScript);
+            if (!string.IsNullOrEmpty(tempDir)) Directory.CreateDirectory(tempDir);
+            await File.WriteAllTextAsync(tempScript, sb.ToString(), System.Text.Encoding.UTF8);
+
+            log($"Executing authorized SYSTEM maintenance unlock for '{serviceName}'...");
+            // /SC ONSTART requires zero locale-specific date/time args and can be triggered immediately via /Run
+            var createRc = await RunProcessAsync("schtasks.exe",
+                $"/Create /F /RU SYSTEM /RL HIGHEST /SC ONSTART /TN \"{tempTaskName}\" /TR \"{taskCmd}\"",
+                log, ignoreFailure: false);
+            if (createRc != 0)
+                log($"Warning: Maintenance unlock task creation returned exit code {createRc}.");
+
+            await RunProcessAsync("schtasks.exe",
+                $"/Run /TN \"{tempTaskName}\"",
+                log, ignoreFailure: true);
+
+            for (var i = 0; i < 20; i++)
+            {
+                await Task.Delay(500);
+                if (!ServiceExists(serviceName))
+                {
+                    log($"SYSTEM unlock removed previous '{serviceName}' registration.");
+                    break;
+                }
+                // Also test if SDDL was unlocked so Admin can manage it
+                var probeRc = await RunProcessAsync("sc.exe", $"sdset \"{serviceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"", log, ignoreFailure: true);
+                if (probeRc == 0)
+                {
+                    log($"SYSTEM unlock restored maintenance permissions on '{serviceName}'.");
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            await RunProcessAsync("schtasks.exe", $"/Delete /F /TN \"{tempTaskName}\"", log, ignoreFailure: true);
+            try { if (File.Exists(tempScript)) File.Delete(tempScript); } catch { }
         }
     }
 
@@ -217,8 +302,13 @@ public static class SetupEngine
             }
             else
             {
-                // Service may already be stopped or from an earlier version — attempt restoring Admin SDDL directly
-                await RunProcessAsync("sc.exe", $"sdset \"{serviceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"", log, ignoreFailure: true);
+                // Service may already be stopped or from an earlier hardened version — try direct Admin sdset first
+                var sdRc = await RunProcessAsync("sc.exe", $"sdset \"{serviceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"", log, ignoreFailure: true);
+                if (sdRc != 0)
+                {
+                    // Hardened SYSTEM-only SDDL blocks Admin sdset when service isn't running — unlock cleanly via one-shot SYSTEM task!
+                    await UnlockServiceViaSystemTaskAsync(serviceName, log, installDir, dataDir);
+                }
             }
         }
 
@@ -275,13 +365,27 @@ public static class SetupEngine
     {
         log($"Registering SYSTEM Guardian Scheduled Task '{ProcessHardening.GuardianTaskName}' (auto-revives watchdog if killed)...");
         var marker = ProcessHardening.MaintenanceMarkerPath;
-        var psScript = $"if (!(Test-Path '{marker}')) {{ sc.exe config {serviceName} start= auto | Out-Null; $s = Get-Service -Name {serviceName} -ErrorAction SilentlyContinue; if ($s -and $s.Status -ne 'Running') {{ Start-Service -Name {serviceName} -ErrorAction SilentlyContinue }} }}";
-        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(psScript));
-        var taskCmd = $"powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}";
+        var guardianDir = Path.GetDirectoryName(marker) ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ADGateKeeper", "Agent");
+        Directory.CreateDirectory(guardianDir);
 
-        await RunProcessAsync("schtasks.exe",
+        // Write short script file inside SYSTEM-protected ProgramData dir to stay well under schtasks /TR 261-char limit
+        var guardianScriptPath = Path.Combine(guardianDir, "guardian.ps1");
+        var psScript =
+            $"if (!(Test-Path '{EscapePs(marker)}')) {{\r\n" +
+            $"  sc.exe config \"{serviceName}\" start= auto | Out-Null\r\n" +
+            $"  $s = Get-Service -Name '{EscapePs(serviceName)}' -ErrorAction SilentlyContinue\r\n" +
+            $"  if ($s -and $s.Status -ne 'Running') {{ Start-Service -Name '{EscapePs(serviceName)}' -ErrorAction SilentlyContinue }}\r\n" +
+            $"}}\r\n";
+        await File.WriteAllTextAsync(guardianScriptPath, psScript, System.Text.Encoding.UTF8);
+
+        var taskCmd = $"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \\\"{guardianScriptPath}\\\"";
+
+        var rc = await RunProcessAsync("schtasks.exe",
             $"/Create /F /RU SYSTEM /RL HIGHEST /SC MINUTE /MO 1 /TN \"{ProcessHardening.GuardianTaskName}\" /TR \"{taskCmd}\"",
-            log, ignoreFailure: true);
+            log, ignoreFailure: false);
+        if (rc != 0)
+            log($"Warning: Guardian task creation returned exit code {rc}.");
     }
 
     public static async Task RemoveWatchdogGuardianTaskAsync(Action<string> log)
@@ -301,11 +405,24 @@ public static class SetupEngine
     {
         await StopAndDeleteServiceAsync(serviceName, log);
 
-        log($"Registering Windows Service '{serviceName}'...");
-        var createArgs = $"create \"{serviceName}\" binPath= \"\\\"{executablePath}\\\"\" start= auto DisplayName= \"{displayName}\"";
-        var rc = await RunProcessAsync("sc.exe", createArgs, log);
-        if (rc != 0)
-            throw new InvalidOperationException($"Failed to create Windows Service '{serviceName}' (sc.exe exit code {rc}).");
+        if (ServiceExists(serviceName))
+        {
+            log($"Service '{serviceName}' still registered; updating existing registration in-place...");
+            var cfgArgs = $"config \"{serviceName}\" binPath= \"\\\"{executablePath}\\\"\" start= auto DisplayName= \"{displayName}\"";
+            var cfgRc = await RunProcessAsync("sc.exe", cfgArgs, log);
+            if (cfgRc == 1072)
+                throw new InvalidOperationException($"Windows Service '{serviceName}' is marked for deletion by another tool. Close Services (services.msc) or Task Manager, then click Install again.");
+            if (cfgRc != 0)
+                throw new InvalidOperationException($"Failed to update existing Windows Service '{serviceName}' (sc.exe exit code {cfgRc}).");
+        }
+        else
+        {
+            log($"Registering Windows Service '{serviceName}'...");
+            var createArgs = $"create \"{serviceName}\" binPath= \"\\\"{executablePath}\\\"\" start= auto DisplayName= \"{displayName}\"";
+            var rc = await RunProcessAsync("sc.exe", createArgs, log);
+            if (rc != 0)
+                throw new InvalidOperationException($"Failed to create Windows Service '{serviceName}' (sc.exe exit code {rc}).");
+        }
 
         await RunProcessAsync("sc.exe", $"description \"{serviceName}\" \"{description}\"", log, ignoreFailure: true);
 

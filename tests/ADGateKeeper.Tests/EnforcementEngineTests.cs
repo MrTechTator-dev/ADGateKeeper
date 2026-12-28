@@ -736,7 +736,7 @@ public class EnforcementEngineTests
     [Fact]
     public void ProcessHardening_HasProtectedSystemAdminSddlAndValidVersion()
     {
-        Assert.Equal("1.3.1", ProductVersion.Current);
+        Assert.Equal("1.3.2", ProductVersion.Current);
         Assert.Equal("D:P(A;;GA;;;SY)(A;;0x101400;;;BA)", ProcessHardening.ProtectedSystemAdminSddl);
         Assert.Contains(";;;SY)", ProcessHardening.HardenedServiceSddl);
         Assert.Contains("CCLCSWLOCRRC;;;BA)", ProcessHardening.HardenedServiceSddl);

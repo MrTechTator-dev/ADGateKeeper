@@ -82,7 +82,7 @@
 
       if (relRes.ok) {
         const rel = await relRes.json();
-        const tag = rel.tag_name || 'v1.3.1';
+        const tag = rel.tag_name || 'v1.3.2';
         const pubDate = rel.published_at ? new Date(rel.published_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
 
         $('navVersionBadge').textContent = tag;
@@ -448,7 +448,7 @@
           <div class="agent-card-ok">
             <div class="agent-card-head">
               <div>
-                <div style="font-weight:700;font-size:15px;">ADGateKeeper Agent v1.3.1</div>
+                <div style="font-weight:700;font-size:15px;">ADGateKeeper Agent v1.3.2</div>
                 <div style="font-size:12px;color:var(--muted);">Windows Concurrent Session Protection</div>
               </div>
               <span class="badge ${activeObj.online ? 'badge-emerald' : 'badge-amber'}">${activeObj.online ? 'PROTECTED' : 'RECONNECTING'}</span>
