@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using ADGateKeeper.ServerTray.Services;
 
 namespace ADGateKeeper.ServerTray.UI;
@@ -10,6 +12,7 @@ public partial class ServerStatusWindow : Window
     private readonly Func<string, Task> _onServiceActionAsync;
     private readonly Action _onOpenDashboard;
     private readonly Action _onOpenDataFolder;
+    private string _appliedLogoDataUrl = "";
 
     public ServerStatusWindow(
         Func<string, Task> onServiceActionAsync,
@@ -25,6 +28,8 @@ public partial class ServerStatusWindow : Window
     public void UpdateSnapshot(ServerWidgetSnapshot snap)
     {
         TxtServerTitle.Text = snap.ServerName;
+        Title = $"{(string.IsNullOrWhiteSpace(snap.OrganizationName) ? "ADGateKeeper" : snap.OrganizationName)} Central Server Monitor";
+        ApplyLogo(snap.LogoDataUrl);
         StatusPillText.Text = snap.StatusLabel;
 
         if (snap.StatusTone == "ok")
@@ -82,6 +87,47 @@ public partial class ServerStatusWindow : Window
     private void BtnOpenDash_Click(object sender, RoutedEventArgs e) => _onOpenDashboard();
     private void BtnFolder_Click(object sender, RoutedEventArgs e) => _onOpenDataFolder();
     private void BtnHide_Click(object sender, RoutedEventArgs e) => Hide();
+
+    private void ApplyLogo(string logoDataUrl)
+    {
+        var norm = logoDataUrl ?? string.Empty;
+        if (string.Equals(norm, _appliedLogoDataUrl, StringComparison.Ordinal)) return;
+        _appliedLogoDataUrl = norm;
+
+        if (!string.IsNullOrWhiteSpace(norm))
+        {
+            var comma = norm.IndexOf(',');
+            if (comma > 0)
+            {
+                try
+                {
+                    var bytes = Convert.FromBase64String(norm[(comma + 1)..]);
+                    using var ms = new MemoryStream(bytes);
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.StreamSource = ms;
+                    bmp.EndInit();
+                    bmp.Freeze();
+
+                    ImgOrgLogo.Source = bmp;
+                    ImgOrgLogo.Visibility = Visibility.Visible;
+                    DefaultShieldIcon.Visibility = Visibility.Collapsed;
+                    LogoBadge.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(15, 23, 42));
+                    LogoBadge.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(51, 65, 85));
+                    LogoBadge.BorderThickness = new Thickness(1);
+                    return;
+                }
+                catch { }
+            }
+        }
+
+        ImgOrgLogo.Source = null;
+        ImgOrgLogo.Visibility = Visibility.Collapsed;
+        DefaultShieldIcon.Visibility = Visibility.Visible;
+        LogoBadge.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(37, 99, 235));
+        LogoBadge.BorderThickness = new Thickness(0);
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {

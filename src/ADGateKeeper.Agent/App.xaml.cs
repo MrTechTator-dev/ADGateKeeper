@@ -24,6 +24,7 @@ public partial class App : Application
     private EventWaitHandle? _showStatusEvent;
     private AgentConfig _config = new();
     private AgentLogger _logger = new();
+    private BrandingSyncService? _branding;
     private ServerApiClient? _api;
     private TrayIconManager? _tray;
     private StatusWindow? _statusWindow;
@@ -159,6 +160,7 @@ public partial class App : Application
 
         _logger.Info($"ADGateKeeper Agent v{ProductVersion.Current} starting for {_identity.Username} on {_identity.MachineName} (Session #{_identity.WindowsSessionId}, System={ProcessHardening.IsRunningAsSystem()}, Sim={_simulationMode}).");
 
+        _branding = new BrandingSyncService(_logger);
         _api = new ServerApiClient(_config, _logger);
         _statusWindow = new StatusWindow(
             onVerifyNowAsync: () => PerformCheckInAsync(isManualRecheck: true),
@@ -182,8 +184,12 @@ public partial class App : Application
         // 1. Immediate logon check-in with Central Server
         await PerformCheckInAsync(isManualRecheck: false);
 
-        // 2. Start continuous heartbeat and real-time SSE command stream
+        // 2. Start continuous heartbeat, mutual watchdog guard (SYSTEM), and real-time SSE command stream
         _ = Task.Run(() => HeartbeatLoopAsync(_cts.Token));
+        if (ProcessHardening.IsRunningAsSystem() && !_simulationMode)
+        {
+            _ = Task.Run(() => MutualWatchdogLoopAsync(_cts.Token));
+        }
         StartSseListener();
     }
 
@@ -482,6 +488,11 @@ public partial class App : Application
             _heartbeatSeconds = Math.Max(10, resp.HeartbeatIntervalSeconds);
             _lastHeartbeatUtc = DateTime.UtcNow;
 
+            if (_branding is not null)
+            {
+                await _branding.SyncIfChangedAsync(_api, resp.BrandLogoVersion, resp.OrganizationName, _cts.Token);
+            }
+
             if (resp.Decision == CheckInDecision.Allow)
             {
                 _currentSessionId = resp.SessionId;
@@ -638,7 +649,9 @@ public partial class App : Application
             },
             userSid: _identity.UserSid,
             windowsSessionId: _identity.WindowsSessionId,
-            logger: _logger);
+            logger: _logger,
+            organizationName: _branding?.OrganizationName ?? "ADGateKeeper",
+            organizationLogo: _branding?.CurrentLogo);
 
         _activeBlockWindow = win;
         win.Closed += (_, _) => { if (ReferenceEquals(_activeBlockWindow, win)) _activeBlockWindow = null; };
@@ -676,7 +689,9 @@ public partial class App : Application
                 },
                 userSid: _identity.UserSid,
                 windowsSessionId: _identity.WindowsSessionId,
-                logger: _logger);
+                logger: _logger,
+                organizationName: _branding?.OrganizationName ?? "ADGateKeeper",
+                organizationLogo: _branding?.CurrentLogo);
 
             _activeBlockWindow = win;
             win.Closed += (_, _) => { if (ReferenceEquals(_activeBlockWindow, win)) _activeBlockWindow = null; };
@@ -726,6 +741,11 @@ public partial class App : Application
                 {
                     _lastHeartbeatUtc = DateTime.UtcNow;
                     _heartbeatSeconds = Math.Max(10, resp.HeartbeatIntervalSeconds);
+
+                    if (_branding is not null)
+                    {
+                        await _branding.SyncIfChangedAsync(_api, resp.BrandLogoVersion, resp.OrganizationName, ct);
+                    }
 
                     if (resp.ShouldLogoff)
                     {
@@ -959,9 +979,59 @@ public partial class App : Application
                 WatchdogStatus = watchdogRunning
                     ? (ProcessHardening.IsRunningAsSystem() ? "Running (SYSTEM-Protected)" : "Running (Tamper-Protected)")
                     : "Not Running (Standalone)",
-                DetailMessage = _statusDetail
+                DetailMessage = _statusDetail,
+                OrganizationName = _branding?.OrganizationName ?? "ADGateKeeper",
+                OrganizationLogo = _branding?.CurrentLogo
             });
         });
+    }
+
+    /// <summary>
+    /// Mutual Watchdog Guard (runs when Agent is hosted as NT AUTHORITY\SYSTEM):
+    /// If ADGateKeeperAgentService is unexpectedly terminated outside authorized Setup/Uninstall maintenance,
+    /// immediately ensures startup mode is Automatic and restarts ADGateKeeperAgentService within ~1.5s.
+    /// </summary>
+    private async Task MutualWatchdogLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(1500), ct);
+                if (File.Exists(ProcessHardening.MaintenanceMarkerPath))
+                    continue;
+
+                if (!WindowsSessionHelper.IsWatchdogServiceRunning())
+                {
+                    _logger.Warn("MUTUAL WATCHDOG: ADGateKeeperAgentService is not running outside maintenance — reviving immediately!");
+                    RunHiddenSc("config ADGateKeeperAgentService start= auto");
+                    RunHiddenSc("start ADGateKeeperAgentService");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static void RunHiddenSc(string args)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo
+            {
+                FileName = "sc.exe",
+                Arguments = args,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            p?.WaitForExit(3500);
+        }
+        catch { }
     }
 
     private async Task GracefulExitAsync()

@@ -69,6 +69,13 @@ public sealed class ServerApiClient : IDisposable
         return await resp.Content.ReadFromJsonAsync<AgentPingResponse>(JsonOpts, ct);
     }
 
+    public async Task<BrandingDto?> GetBrandingAsync(CancellationToken ct = default)
+    {
+        using var resp = await _http.GetAsync("api/v1/branding", ct);
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadFromJsonAsync<BrandingDto>(JsonOpts, ct);
+    }
+
     public async Task<CheckInResponse> CheckInWithRetryAsync(CheckInRequest req, int maxAttempts = 4, CancellationToken ct = default)
     {
         Exception? lastError = null;

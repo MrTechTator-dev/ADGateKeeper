@@ -114,6 +114,10 @@ public sealed class ServerSettingsEntity
 {
     public int Id { get; set; } = 1;
     public string ServerDisplayName { get; set; } = "ADGateKeeper Central Server";
+    public string OrganizationName { get; set; } = "ADGateKeeper";
+    public string BrandLogoPreset { get; set; } = "shield";
+    public string BrandLogoDataUrl { get; set; } = string.Empty;
+    public string BrandLogoVersion { get; set; } = "default";
     public string JwtSigningSecret { get; set; } = string.Empty;
     public int DefaultMaxConcurrentSessions { get; set; } = 1;
     public EnforcementMode EnforcementMode { get; set; } = EnforcementMode.Enforce;

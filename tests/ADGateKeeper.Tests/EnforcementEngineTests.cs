@@ -736,11 +736,13 @@ public class EnforcementEngineTests
     [Fact]
     public void ProcessHardening_HasProtectedSystemAdminSddlAndValidVersion()
     {
-        Assert.Equal("1.1.0", ProductVersion.Current);
-        Assert.Equal("D:P(A;;GA;;;SY)(A;;GA;;;BA)", ProcessHardening.ProtectedSystemAdminSddl);
+        Assert.Equal("1.2.0", ProductVersion.Current);
+        Assert.Equal("D:P(A;;GA;;;SY)(A;;0x101400;;;BA)", ProcessHardening.ProtectedSystemAdminSddl);
         Assert.Contains(";;;SY)", ProcessHardening.HardenedServiceSddl);
-        Assert.Contains(";;;BA)", ProcessHardening.HardenedServiceSddl);
+        Assert.Contains("CCLCSWLOCRRC;;;BA)", ProcessHardening.HardenedServiceSddl);
+        Assert.DoesNotContain("WP;;;BA", ProcessHardening.HardenedServiceSddl);
         Assert.DoesNotContain("WP;;;IU", ProcessHardening.HardenedServiceSddl);
+        Assert.Contains("WP", ProcessHardening.MaintenanceServiceSddl);
 
         if (OperatingSystem.IsWindows())
         {
@@ -748,6 +750,52 @@ public class EnforcementEngineTests
             Assert.NotEqual(IntPtr.Zero, pSd);
             ProcessHardening.FreeSecurityDescriptor(pSd);
         }
+    }
+
+    [Fact]
+    public async Task OrganizationBranding_PersistsCustomLogoAndSyncsVersionToAgents()
+    {
+        await using var srv = await TestServerFixture.StartAsync();
+
+        // 1. Default public branding loads without authentication
+        using var anon = new HttpClient { BaseAddress = new Uri(srv.BaseUrl + "/") };
+        var initial = await anon.GetFromJsonAsync<BrandingDto>("api/v1/branding", TestServerFixture.JsonOpts);
+        Assert.NotNull(initial);
+        Assert.Equal("ADGateKeeper", initial!.OrganizationName);
+        Assert.Equal("default", initial.LogoVersion);
+
+        // 2. Reject invalid MIME data URL
+        var badResp = await srv.AdminClient.PostAsJsonAsync("api/v1/admin/branding", new UpdateBrandingRequest
+        {
+            OrganizationName = "Bad Corp",
+            LogoPreset = "custom",
+            LogoDataUrl = "data:text/html;base64,PHNjcmlwdD4="
+        }, TestServerFixture.JsonOpts);
+        Assert.Equal(HttpStatusCode.BadRequest, badResp.StatusCode);
+
+        // 3. Upload valid PNG data URL -> persisted, version hash updated, propagated to CheckIn & Heartbeat
+        var validPngB64 = Convert.ToBase64String(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1 });
+        var updateResp = await srv.AdminClient.PostAsJsonAsync("api/v1/admin/branding", new UpdateBrandingRequest
+        {
+            OrganizationName = "Contoso Security",
+            LogoPreset = "custom",
+            LogoDataUrl = "data:image/png;base64," + validPngB64
+        }, TestServerFixture.JsonOpts);
+        updateResp.EnsureSuccessStatusCode();
+        var saved = await updateResp.Content.ReadFromJsonAsync<BrandingDto>(TestServerFixture.JsonOpts);
+        Assert.Equal("Contoso Security", saved!.OrganizationName);
+        Assert.Equal("custom", saved.LogoPreset);
+        Assert.NotEqual("default", saved.LogoVersion);
+
+        // 4. Endpoint check-in receives updated BrandLogoVersion & OrganizationName
+        var checkIn = await CheckIn(srv, @"CORP\branduser", "PC-BRAND-01");
+        Assert.Equal(saved.LogoVersion, checkIn.BrandLogoVersion);
+        Assert.Equal("Contoso Security", checkIn.OrganizationName);
+
+        // 5. Public branding endpoint returns the saved PNG
+        var fetched = await anon.GetFromJsonAsync<BrandingDto>("api/v1/branding", TestServerFixture.JsonOpts);
+        Assert.Equal(saved.LogoDataUrl, fetched!.LogoDataUrl);
+        Assert.Equal(saved.LogoVersion, fetched.LogoVersion);
     }
 
     private static async Task<HttpClient> CreateAuthenticatedAdminClient(string baseUrl, string username, string password)

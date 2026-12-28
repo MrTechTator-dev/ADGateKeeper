@@ -185,7 +185,11 @@ public static class DatabaseInitializer
             ("AdminUsers", "PermissionsJson", "TEXT NOT NULL DEFAULT ''"),
             ("ApiKeys", "EncryptedKey", "TEXT NOT NULL DEFAULT ''"),
             ("Settings", "AgentOfflineTimeoutSeconds", "INTEGER NOT NULL DEFAULT 35"),
-            ("Settings", "AllowAdminApiKeyReveal", "INTEGER NOT NULL DEFAULT 0")
+            ("Settings", "AllowAdminApiKeyReveal", "INTEGER NOT NULL DEFAULT 0"),
+            ("Settings", "OrganizationName", "TEXT NOT NULL DEFAULT 'ADGateKeeper'"),
+            ("Settings", "BrandLogoPreset", "TEXT NOT NULL DEFAULT 'shield'"),
+            ("Settings", "BrandLogoDataUrl", "TEXT NOT NULL DEFAULT ''"),
+            ("Settings", "BrandLogoVersion", "TEXT NOT NULL DEFAULT 'default'")
         };
 
         var conn = db.Database.GetDbConnection();

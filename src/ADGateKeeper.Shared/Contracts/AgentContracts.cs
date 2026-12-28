@@ -31,6 +31,8 @@ public sealed class CheckInResponse
     public string WarningMessage { get; set; } = string.Empty;
     public string HelpdeskContact { get; set; } = string.Empty;
     public int HeartbeatIntervalSeconds { get; set; } = 30;
+    public string OrganizationName { get; set; } = "ADGateKeeper";
+    public string BrandLogoVersion { get; set; } = "default";
     public string Reason { get; set; } = string.Empty;
 }
 
@@ -55,6 +57,8 @@ public sealed class HeartbeatResponse
     public int LogoffGraceSeconds { get; set; } = 10;
     public int HeartbeatIntervalSeconds { get; set; } = 30;
     public EnforcementMode EnforcementMode { get; set; } = EnforcementMode.Enforce;
+    public string OrganizationName { get; set; } = "ADGateKeeper";
+    public string BrandLogoVersion { get; set; } = "default";
     public List<AgentCommandDto> PendingCommands { get; set; } = new();
 }
 
@@ -103,6 +107,8 @@ public sealed class AgentPingResponse
     public DateTime ServerTimeUtc { get; set; } = DateTime.UtcNow;
     public EnforcementMode EnforcementMode { get; set; } = EnforcementMode.Enforce;
     public int DefaultMaxSessions { get; set; } = 1;
+    public string OrganizationName { get; set; } = "ADGateKeeper";
+    public string BrandLogoVersion { get; set; } = "default";
 }
 
 public sealed class SessionSummaryDto

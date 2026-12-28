@@ -302,7 +302,9 @@ public sealed class SessionEnforcementService
         var response = new HeartbeatResponse
         {
             HeartbeatIntervalSeconds = Math.Max(10, settings.HeartbeatIntervalSeconds),
-            EnforcementMode = settings.EnforcementMode
+            EnforcementMode = settings.EnforcementMode,
+            OrganizationName = string.IsNullOrWhiteSpace(settings.OrganizationName) ? "ADGateKeeper" : settings.OrganizationName,
+            BrandLogoVersion = string.IsNullOrWhiteSpace(settings.BrandLogoVersion) ? "default" : settings.BrandLogoVersion
         };
 
         if (session is null)
@@ -987,6 +989,8 @@ public sealed class SessionEnforcementService
             WarningMessage = settings.WarningMessage,
             HelpdeskContact = settings.HelpdeskContact,
             HeartbeatIntervalSeconds = Math.Max(10, settings.HeartbeatIntervalSeconds),
+            OrganizationName = string.IsNullOrWhiteSpace(settings.OrganizationName) ? "ADGateKeeper" : settings.OrganizationName,
+            BrandLogoVersion = string.IsNullOrWhiteSpace(settings.BrandLogoVersion) ? "default" : settings.BrandLogoVersion,
             Reason = reason
         };
     }

@@ -4,21 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ADGateKeeper — Concurrent Login Control Center</title>
-  <link rel="stylesheet" href="/styles.css?v=1.4.0" />
+  <link id="dynamicFavicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M16 5L7 8.5v7c0 5.5 3.8 10.6 9 11.8 5.2-1.2 9-6.3 9-11.8v-7L16 5z' fill='none' stroke='white' stroke-width='2.2'/%3E%3Cpath d='M12 16l3 3 5-6' fill='none' stroke='%2334d399' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css?v=1.5.0" />
 </head>
 <body>
   <!-- LOGIN OVERLAY -->
   <div id="loginView" class="login-screen">
     <div class="login-card">
       <div class="brand-header">
-        <div class="shield-icon">
+        <div class="shield-icon" id="loginLogoSlot">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
             <path d="M9 12l2 2 4-4"/>
           </svg>
         </div>
         <div>
-          <h1>ADGateKeeper</h1>
+          <h1 id="loginBrandTitle">ADGateKeeper</h1>
           <p class="muted">Active Directory Concurrent Login Enforcement</p>
         </div>
       </div>
@@ -43,15 +44,15 @@
   <div id="appShell" class="app-shell hidden">
     <aside class="sidebar">
       <div class="sidebar-brand">
-        <div class="shield-icon sm">
+        <div class="shield-icon sm" id="sidebarLogoSlot">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
             <path d="M9 12l2 2 4-4"/>
           </svg>
         </div>
         <div>
-          <div class="brand-title">ADGateKeeper</div>
-          <div class="brand-sub">v1.1.0 Central Server</div>
+          <div class="brand-title" id="sidebarBrandTitle">ADGateKeeper</div>
+          <div class="brand-sub">v1.2.0 Central Server</div>
         </div>
       </div>
 
@@ -458,6 +459,78 @@
 
         <div class="card">
           <div class="card-header">
+            <div style="flex:1; min-width:260px;">
+              <h3>Organization Branding &amp; Custom Logo</h3>
+              <p class="muted">Customize the organization name and logo displayed across the Web Login, Command Center, Server Tray Widget, and Endpoint Agent (Status &amp; Block Screen).</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-shrink:0;">
+              <button type="button" class="btn btn-sm btn-ghost" id="resetBrandingBtn">Reset Default</button>
+              <button type="button" class="btn btn-sm btn-primary" id="saveBrandingBtn">Save Branding</button>
+            </div>
+          </div>
+
+          <div class="branding-grid">
+            <div class="form-stack">
+              <div class="field">
+                <label for="brandOrgName">Organization / Brand Title</label>
+                <input id="brandOrgName" type="text" maxlength="64" placeholder="e.g. Contoso IT Security" value="ADGateKeeper" />
+              </div>
+
+              <div class="field">
+                <label>Select Built-In Logo Preset</label>
+                <div class="logo-preset-grid" id="logoPresetGrid">
+                  <button type="button" class="preset-btn active" data-preset="shield" title="Default Shield">
+                    <span class="preset-icon" data-preset-preview="shield"></span>
+                    <span>Shield</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="building" title="Corporate HQ">
+                    <span class="preset-icon" data-preset-preview="building"></span>
+                    <span>Corporate</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="lock" title="Security Padlock">
+                    <span class="preset-icon" data-preset-preview="lock"></span>
+                    <span>Padlock</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="globe" title="Global Enterprise">
+                    <span class="preset-icon" data-preset-preview="globe"></span>
+                    <span>Global</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="hexagon" title="Cyber Hexagon">
+                    <span class="preset-icon" data-preset-preview="hexagon"></span>
+                    <span>Hexagon</span>
+                  </button>
+                  <button type="button" class="preset-btn" data-preset="key" title="Key Vault">
+                    <span class="preset-icon" data-preset-preview="key"></span>
+                    <span>Key Vault</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="brandLogoFile">Or Upload Custom Organization Logo (PNG, JPG, SVG, WebP)</label>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <input id="brandLogoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="file-input" />
+                  <span class="muted" id="brandFileNote">Auto-scaled to crisp 256×256 PNG and synced to all Windows endpoints.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="brand-preview-card">
+              <div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:12px;">Live Preview (Web + Endpoint Agent)</div>
+              <div class="brand-preview-row">
+                <div class="shield-icon" id="brandPreviewLogo"></div>
+                <div>
+                  <div style="font-weight:700;font-size:16px;" id="brandPreviewName">ADGateKeeper</div>
+                  <div class="muted" style="font-size:12px;">Windows Concurrent Session Protection</div>
+                </div>
+              </div>
+              <div class="muted" style="font-size:12px;margin-top:14px;">Changes push live to connected Web Dashboards and automatically sync to Endpoint Agents on their next heartbeat.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
             <h3>Active Directory &amp; Server Metadata</h3>
             <button class="btn btn-sm btn-primary" id="saveServerMetaBtn">Save Metadata</button>
           </div>
@@ -492,6 +565,6 @@
   <!-- TOASTS -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="/app.js?v=1.4.0"></script>
+  <script src="/app.js?v=1.5.0"></script>
 </body>
 </html>

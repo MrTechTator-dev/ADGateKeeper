@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace ADGateKeeper.Agent.UI;
 
@@ -15,6 +16,8 @@ public sealed class AgentStatusViewModel
     public string LastHeartbeat { get; init; } = "";
     public string WatchdogStatus { get; init; } = "";
     public string DetailMessage { get; init; } = "";
+    public string OrganizationName { get; init; } = "ADGateKeeper";
+    public BitmapImage? OrganizationLogo { get; init; }
 }
 
 public partial class StatusWindow : Window
@@ -56,6 +59,28 @@ public partial class StatusWindow : Window
         TxtHeartbeat.Text = vm.LastHeartbeat;
         TxtWatchdog.Text = vm.WatchdogStatus;
         TxtDetail.Text = vm.DetailMessage;
+
+        var brandName = string.IsNullOrWhiteSpace(vm.OrganizationName) ? "ADGateKeeper" : vm.OrganizationName;
+        TxtBrandTitle.Text = brandName.EndsWith("Agent", StringComparison.OrdinalIgnoreCase) ? brandName : $"{brandName} Agent";
+        Title = $"{brandName} Endpoint Agent";
+
+        if (vm.OrganizationLogo is not null)
+        {
+            ImgOrgLogo.Source = vm.OrganizationLogo;
+            ImgOrgLogo.Visibility = Visibility.Visible;
+            DefaultShieldIcon.Visibility = Visibility.Collapsed;
+            LogoBadge.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(15, 23, 42));
+            LogoBadge.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(51, 65, 85));
+            LogoBadge.BorderThickness = new Thickness(1);
+        }
+        else
+        {
+            ImgOrgLogo.Source = null;
+            ImgOrgLogo.Visibility = Visibility.Collapsed;
+            DefaultShieldIcon.Visibility = Visibility.Visible;
+            LogoBadge.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(37, 99, 235));
+            LogoBadge.BorderThickness = new Thickness(0);
+        }
     }
 
     private async void BtnRecheck_Click(object sender, RoutedEventArgs e)

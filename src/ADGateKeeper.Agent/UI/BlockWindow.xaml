@@ -34,7 +34,10 @@
                     </Grid.ColumnDefinitions>
 
                     <Border x:Name="IconBadge" Width="56" Height="56" CornerRadius="12" Background="#DC2626" VerticalAlignment="Center">
-                        <TextBlock Text="🛡" FontSize="28" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Grid>
+                            <TextBlock x:Name="DefaultShieldIcon" Text="🛡" FontSize="28" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image x:Name="ImgOrgLogo" Visibility="Collapsed" Stretch="Uniform" Margin="5" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Grid>
                     </Border>
 
                     <StackPanel Grid.Column="1" Margin="16,0,16,0" VerticalAlignment="Center">

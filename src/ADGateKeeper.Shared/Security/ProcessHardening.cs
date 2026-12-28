@@ -1,24 +1,44 @@
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace ADGateKeeper.Shared.Security;
 
 /// <summary>
-/// Hardens process DACLs on Windows so standard (non-admin) users cannot terminate,
-/// suspend, or tamper with ADGateKeeper processes via Task Manager or taskkill.
-/// Only NT AUTHORITY\SYSTEM and BUILTIN\Administrators retain full control.
+/// Hardens process and Windows Service DACLs so standard users (and non-installer admin stop commands)
+/// cannot terminate, suspend, stop, or tamper with ADGateKeeper processes or services.
 /// </summary>
 public static class ProcessHardening
 {
     /// <summary>
-    /// Protected DACL allowing GENERIC_ALL strictly to SYSTEM (SY) and Built-in Administrators (BA).
+    /// Canonical protected Process DACL:
+    /// - NT AUTHORITY\SYSTEM (SY): GENERIC_ALL (full control for Watchdog &amp; SCM management)
+    /// - BUILTIN\Administrators (BA): SYNCHRONIZE | PROCESS_QUERY_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION (0x101400) ONLY — NO PROCESS_TERMINATE
+    /// - Standard / Interactive Users: ZERO access (ERROR_ACCESS_DENIED)
     /// </summary>
-    public const string ProtectedSystemAdminSddl = "D:P(A;;GA;;;SY)(A;;GA;;;BA)";
+    public const string ProtectedSystemAdminSddl = "D:P(A;;GA;;;SY)(A;;0x101400;;;BA)";
 
     /// <summary>
-    /// Hardened Windows Service SDDL: Full control for SYSTEM and Administrators; read-only status query for Interactive/Service users.
+    /// Hardened Windows Service SDDL:
+    /// - NT AUTHORITY\SYSTEM (SY): Full control
+    /// - BUILTIN\Administrators (BA), Interactive Users (IU), Service Accounts (SU): Read-only status query (NO Stop/Pause/Delete/Modify)
+    /// Only ADGateKeeper's elevated Setup/Uninstaller can unlock via the authenticated Admin Named Pipe.
     /// </summary>
     public const string HardenedServiceSddl =
-        "D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
+        "D:P(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCLCSWLOCRRC;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
+
+    /// <summary>
+    /// Maintenance Service SDDL restored strictly during authorized ADGateKeeper Setup/Uninstall operations.
+    /// </summary>
+    public const string MaintenanceServiceSddl =
+        "D:P(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
+
+    public const string WatchdogAdminPipeName = "ADGateKeeper.Watchdog.Admin";
+    public const string GuardianTaskName = @"\ADGateKeeper\WatchdogGuardian";
+
+    public static string MaintenanceMarkerPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "ADGateKeeper", "Agent", ".maintenance");
 
     private const uint SddlRevision1 = 1;
     private const int SeKernelObject = 6;
@@ -147,8 +167,9 @@ public static class ProcessHardening
     }
 
     /// <summary>
-    /// Applies a protected DACL to the current process restricting termination/access to SYSTEM and Administrators only.
-    /// Only applied when already running as SYSTEM or Administrator to avoid locking out non-elevated dev/simulation runs.
+    /// Applies a protected DACL to the current process restricting full control strictly to SYSTEM
+    /// (denying termination/tampering to standard users and regular admin handles).
+    /// Only applied when already running as SYSTEM or Administrator.
     /// </summary>
     public static bool HardenCurrentProcessDacl(out int win32Error)
     {
@@ -217,5 +238,32 @@ public static class ProcessHardening
     {
         if (pSd != IntPtr.Zero && OperatingSystem.IsWindows())
             LocalFree(pSd);
+    }
+
+    /// <summary>
+    /// Sends an authenticated administrative control command to the running SYSTEM Watchdog Service
+    /// (e.g. "UNLOCK_AND_STOP" for Setup/Uninstall, or "RELOAD_CONFIG" after API key rotation).
+    /// Only elevated Administrators and SYSTEM can connect to this pipe.
+    /// </summary>
+    public static async Task<(bool Ok, string Response)> SendWatchdogAdminCommandAsync(string command, int timeoutMs = 4000)
+    {
+        if (!OperatingSystem.IsWindows()) return (false, "Not Windows");
+        try
+        {
+            await using var pipe = new NamedPipeClientStream(".", WatchdogAdminPipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await pipe.ConnectAsync(timeoutMs);
+            var payload = Encoding.UTF8.GetBytes(command + "\n");
+            await pipe.WriteAsync(payload);
+            await pipe.FlushAsync();
+
+            using var reader = new StreamReader(pipe, Encoding.UTF8, leaveOpen: true);
+            using var cts = new CancellationTokenSource(timeoutMs);
+            var line = await reader.ReadLineAsync(cts.Token);
+            return (line is not null && line.StartsWith("OK", StringComparison.OrdinalIgnoreCase), line ?? string.Empty);
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
     }
 }

@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.2.0] - 2026-12-28
+
+### Security & Anti-Tamper Overhaul
+- **Non-Stoppable `SYSTEM` Service (`HardenedWindowsServiceLifetime`):**
+  - Disabled `SERVICE_ACCEPT_STOP` and `SERVICE_ACCEPT_PAUSE_CONTINUE` (`CanStop = false`) at the Windows SCM level in `ADGateKeeperAgentService` so the **Stop** button is disabled in `services.msc` and Task Manager → Services, while keeping clean OS shutdown support.
+- **Strict `SYSTEM`-Only Process & Service DACLs:**
+  - Hardened `ProcessHardening.ProtectedSystemAdminSddl` to `D:P(A;;GA;;;SY)(A;;0x101400;;;BA)` — removing `PROCESS_TERMINATE`, `PROCESS_SUSPEND_RESUME`, `PROCESS_VM_WRITE`, and `WRITE_DAC` even from standard `BUILTIN\Administrators` handles while preserving full control strictly for `NT AUTHORITY\SYSTEM`.
+  - Hardened `ADGateKeeperAgentService` SDDL to `D:P(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCLCSWLOCRRC;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)` so neither standard users nor local admin `sc stop` / `Stop-Service` commands can stop, reconfigure, or delete the service.
+- **5-Layer Self-Healing Mutual Watchdog & Guardian Task:**
+  - Configured Windows SCM failure recovery with `reset= 0 actions= restart/1000/restart/1000/restart/1000` and `failureflag 1` so any abnormal termination triggers 1-second infinite restart.
+  - Added a **Mutual Watchdog Guard** inside the `SYSTEM`-hosted `ADGateKeeper.Agent.exe` (1.5s loop) that immediately restores `start= auto` and restarts `ADGateKeeperAgentService` if terminated, alongside `ADGateKeeperAgentService`'s upgraded **1.0-second** tamper-detecting Agent monitor.
+  - Registered a boot/1-minute `NT AUTHORITY\SYSTEM` Guardian Scheduled Task (`\ADGateKeeper\WatchdogGuardian`) that guarantees automatic resurrection even if both processes are killed simultaneously.
+  - Added an authenticated local Admin Named Pipe (`\\.\pipe\ADGateKeeper.Watchdog.Admin`, `SYSTEM` & `Administrators` ACL) used strictly by `ADGateKeeper-Agent-Setup.exe` / `Uninstall.exe` (`UNLOCK_AND_STOP`) and live API key rotation (`RELOAD_CONFIG`) so upgrades, uninstalls, and key rotations work cleanly with zero friction.
+
+### Added
+- **Custom Organization Branding & Logo Customization:**
+  - Added **Organization Branding & Custom Logo** management under **Keys & Security** in the Web Command Center: customize the organization display title, choose from 6 built-in logo presets (*Shield*, *Corporate*, *Padlock*, *Global*, *Hexagon*, *Key Vault*), or upload any custom organization logo (`PNG`, `JPG`, `WebP`, `SVG` — automatically normalized to a crisp `256×256` transparent PNG).
+  - Public `GET /api/v1/branding` & admin `POST /api/v1/admin/branding` APIs with SQLite auto-migration and live SSE (`branding_changed`) updates across the Web Login screen, Dashboard Sidebar, Browser Favicon, **Server Tray Desktop Widget (`ServerTray`)**, and **Endpoint Agent (`StatusWindow` & Full-Screen `BlockWindow`)** with local offline caching (`brand-logo.png`).
+
+### Changed
+- Bumped all Server, Agent, Watchdog Service, ServerTray, Installer, Web Dashboard, and documentation versions to **`1.2.0`**.
+
+---
+
 ## [1.1.0] - 2026-12-23
 
 ### Security & Tamper-Resistance

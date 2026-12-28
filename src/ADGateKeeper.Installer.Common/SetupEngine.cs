@@ -188,12 +188,80 @@ public static class SetupEngine
         }
     }
 
+    public static async Task PrepareProtectedServiceForMaintenanceAsync(string serviceName, Action<string> log)
+    {
+        try
+        {
+            var markerDir = Path.GetDirectoryName(ProcessHardening.MaintenanceMarkerPath);
+            if (!string.IsNullOrEmpty(markerDir)) Directory.CreateDirectory(markerDir);
+            await File.WriteAllTextAsync(ProcessHardening.MaintenanceMarkerPath, DateTime.UtcNow.ToString("O"));
+        }
+        catch { }
+
+        if (!ServiceExists(serviceName))
+            return;
+
+        log($"Sending authenticated maintenance unlock to '{serviceName}'...");
+        var (ok, resp) = await ProcessHardening.SendWatchdogAdminCommandAsync("UNLOCK_AND_STOP", timeoutMs: 5000);
+        if (ok)
+        {
+            log($"Service '{serviceName}' acknowledged maintenance stop ({resp}); waiting for exit...");
+            for (var i = 0; i < 20; i++)
+            {
+                await Task.Delay(400);
+                try
+                {
+                    using var sc = new ServiceController(serviceName);
+                    if (sc.Status == ServiceControllerStatus.Stopped)
+                        break;
+                }
+                catch { break; }
+            }
+        }
+        else
+        {
+            // Service may already be stopped or from an earlier version — attempt restoring Admin SDDL directly
+            await RunProcessAsync("sc.exe", $"sdset \"{serviceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"", log, ignoreFailure: true);
+        }
+    }
+
+    public static void ClearMaintenanceMarker()
+    {
+        try
+        {
+            if (File.Exists(ProcessHardening.MaintenanceMarkerPath))
+                File.Delete(ProcessHardening.MaintenanceMarkerPath);
+        }
+        catch { }
+    }
+
+    public static async Task InstallWatchdogGuardianTaskAsync(string serviceName, Action<string> log)
+    {
+        log($"Registering SYSTEM Guardian Scheduled Task '{ProcessHardening.GuardianTaskName}' (auto-revives watchdog if killed)...");
+        var marker = ProcessHardening.MaintenanceMarkerPath;
+        var psScript = $"if (!(Test-Path '{marker}')) {{ sc.exe config {serviceName} start= auto | Out-Null; $s = Get-Service -Name {serviceName} -ErrorAction SilentlyContinue; if ($s -and $s.Status -ne 'Running') {{ Start-Service -Name {serviceName} -ErrorAction SilentlyContinue }} }}";
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(psScript));
+        var taskCmd = $"powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}";
+
+        await RunProcessAsync("schtasks.exe",
+            $"/Create /F /RU SYSTEM /RL HIGHEST /SC MINUTE /MO 1 /TN \"{ProcessHardening.GuardianTaskName}\" /TR \"{taskCmd}\"",
+            log, ignoreFailure: true);
+    }
+
+    public static async Task RemoveWatchdogGuardianTaskAsync(Action<string> log)
+    {
+        await RunProcessAsync("schtasks.exe",
+            $"/Delete /F /TN \"{ProcessHardening.GuardianTaskName}\"",
+            log, ignoreFailure: true);
+    }
+
     public static async Task InstallAndStartServiceAsync(
         string serviceName,
         string displayName,
         string description,
         string executablePath,
-        Action<string> log)
+        Action<string> log,
+        bool tamperHardened = false)
     {
         await StopAndDeleteServiceAsync(serviceName, log);
 
@@ -204,17 +272,32 @@ public static class SetupEngine
             throw new InvalidOperationException($"Failed to create Windows Service '{serviceName}' (sc.exe exit code {rc}).");
 
         await RunProcessAsync("sc.exe", $"description \"{serviceName}\" \"{description}\"", log, ignoreFailure: true);
-        await RunProcessAsync("sc.exe", $"failure \"{serviceName}\" reset= 86400 actions= restart/5000/restart/15000/restart/30000", log, ignoreFailure: true);
 
-        // Harden Windows Service DACL so standard users cannot stop, pause, reconfigure, or delete the service
-        log($"Hardening Windows Service security descriptor for '{serviceName}' (SYSTEM & Administrators full control only)...");
-        await RunProcessAsync("sc.exe", $"sdset \"{serviceName}\" \"{ProcessHardening.HardenedServiceSddl}\"", log, ignoreFailure: true);
+        if (tamperHardened)
+        {
+            // 1-second infinite SCM restart + trigger on all non-zero exits / Task Manager terminations
+            await RunProcessAsync("sc.exe", $"failure \"{serviceName}\" reset= 0 actions= restart/1000/restart/1000/restart/1000", log, ignoreFailure: true);
+            await RunProcessAsync("sc.exe", $"failureflag \"{serviceName}\" 1", log, ignoreFailure: true);
+        }
+        else
+        {
+            await RunProcessAsync("sc.exe", $"failure \"{serviceName}\" reset= 86400 actions= restart/5000/restart/15000/restart/30000", log, ignoreFailure: true);
+        }
 
+        // Start service first while Admin still has start rights, THEN apply SYSTEM-only tamper-hardened SDDL
         log($"Starting Windows Service '{serviceName}'...");
-        using var sc = new ServiceController(serviceName);
-        sc.Start();
-        sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(25));
+        using (var sc = new ServiceController(serviceName))
+        {
+            sc.Start();
+            sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(25));
+        }
         log($"Windows Service '{serviceName}' is running.");
+
+        var sddl = tamperHardened ? ProcessHardening.HardenedServiceSddl : ProcessHardening.MaintenanceServiceSddl;
+        log($"Applying {(tamperHardened ? "SYSTEM-only tamper-hardened" : "standard hardened")} security descriptor to '{serviceName}'...");
+        var sdRc = await RunProcessAsync("sc.exe", $"sdset \"{serviceName}\" \"{sddl}\"", log, ignoreFailure: false);
+        if (sdRc != 0)
+            log($"Warning: sc.exe sdset returned exit code {sdRc}.");
     }
 
     public static async Task ConfigureInboundFirewallRuleAsync(string ruleName, int port, Action<string> log)

@@ -1,7 +1,12 @@
+using System.Diagnostics;
+using System.IO.Pipes;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ADGateKeeper.AgentService.Win32;
@@ -14,35 +19,41 @@ namespace ADGateKeeper.AgentService;
 
 public sealed class WatchdogWorker : BackgroundService
 {
+    public const string ServiceName = "ADGateKeeperAgentService";
+
     private readonly ILogger<WatchdogWorker> _logger;
+    private readonly IHostApplicationLifetime _appLifetime;
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() }
     };
 
+    private readonly object _httpLock = new();
     private AgentConfig _config = new();
     private HttpClient? _http;
     private readonly SemaphoreSlim _wakeSignal = new(0, 1);
+    private readonly HashSet<int> _knownProtectedSessions = new();
+    private volatile bool _maintenanceStopRequested;
 
-    public WatchdogWorker(ILogger<WatchdogWorker> logger)
+    public WatchdogWorker(ILogger<WatchdogWorker> logger, IHostApplicationLifetime appLifetime)
     {
         _logger = logger;
+        _appLifetime = appLifetime;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Harden the Watchdog Service process DACL so only SYSTEM and Built-in Administrators have access
+        // Harden the Watchdog Service process DACL so standard users & normal admin handles cannot terminate it
         if (ProcessHardening.HardenCurrentProcessDacl(out var daclErr))
         {
-            _logger.LogInformation("Applied protected process DACL (SYSTEM & Administrators only) to Watchdog Service.");
+            _logger.LogInformation("Applied hardened process DACL (SYSTEM full control only) to Watchdog Service.");
         }
         else if (daclErr != 0)
         {
             _logger.LogWarning("Could not apply protected process DACL to Watchdog Service (Win32 error {Err}).", daclErr);
         }
 
-        _config = AgentConfig.Load();
-        _http = CreateClient(_config);
+        ReloadConfiguration();
         var agentExePath = Path.Combine(AppContext.BaseDirectory, "ADGateKeeper.Agent.exe");
 
         NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
@@ -51,9 +62,10 @@ public sealed class WatchdogWorker : BackgroundService
 
         try
         {
+            var pipeTask = RunAdminMaintenancePipeLoopAsync(stoppingToken);
             var protectionTask = RunFastSessionProtectionLoopAsync(agentExePath, stoppingToken);
             var syncTask = RunServerSyncLoopAsync(stoppingToken);
-            await Task.WhenAll(protectionTask, syncTask);
+            await Task.WhenAll(pipeTask, protectionTask, syncTask);
         }
         finally
         {
@@ -61,35 +73,168 @@ public sealed class WatchdogWorker : BackgroundService
         }
     }
 
-    /// <summary>
-    /// Runs every 1.5s locally from system boot: ensures a tamper-protected SYSTEM-owned ADGateKeeper.Agent.exe
-    /// is immediately launched into every active desktop session on logon and instantly restored if terminated by an admin.
-    /// </summary>
-    private async Task RunFastSessionProtectionLoopAsync(string agentExePath, CancellationToken stoppingToken)
+    private void ReloadConfiguration()
     {
-        while (!stoppingToken.IsCancellationRequested)
+        var fresh = AgentConfig.Load();
+        var newClient = CreateClient(fresh);
+        HttpClient? old;
+        lock (_httpLock)
+        {
+            _config = fresh;
+            old = _http;
+            _http = newClient;
+        }
+        try { old?.Dispose(); } catch { }
+        try { _wakeSignal.Release(); } catch (SemaphoreFullException) { }
+    }
+
+    private HttpClient? GetHttpClient()
+    {
+        lock (_httpLock) return _http;
+    }
+
+    /// <summary>
+    /// Authenticated local Admin Named Pipe (SYSTEM &amp; BUILTIN\Administrators only).
+    /// Allows authorized ADGateKeeper Setup/Uninstall to unlock &amp; stop the hardened service cleanly,
+    /// and allows Admin API key relinking to hot-reload configuration without stopping the service.
+    /// </summary>
+    private async Task RunAdminMaintenancePipeLoopAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested && !_maintenanceStopRequested)
         {
             try
             {
-                if (File.Exists(agentExePath))
+                var pipeSec = new PipeSecurity();
+                pipeSec.AddAccessRule(new PipeAccessRule(
+                    new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                    PipeAccessRights.FullControl,
+                    AccessControlType.Allow));
+                pipeSec.AddAccessRule(new PipeAccessRule(
+                    new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+                    PipeAccessRights.FullControl,
+                    AccessControlType.Allow));
+
+                await using var server = NamedPipeServerStreamAcl.Create(
+                    ProcessHardening.WatchdogAdminPipeName,
+                    PipeDirection.InOut,
+                    maxNumberOfServerInstances: 4,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous,
+                    inBufferSize: 4096,
+                    outBufferSize: 4096,
+                    pipeSec);
+
+                await server.WaitForConnectionAsync(stoppingToken);
+
+                using var reader = new StreamReader(server, Encoding.UTF8, leaveOpen: true);
+                using var writer = new StreamWriter(server, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
+
+                var cmd = (await reader.ReadLineAsync(stoppingToken))?.Trim() ?? string.Empty;
+                if (cmd.Equals("PING", StringComparison.OrdinalIgnoreCase))
+                {
+                    await writer.WriteLineAsync("OK:ALIVE");
+                }
+                else if (cmd.Equals("RELOAD_CONFIG", StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogInformation("Received authorized RELOAD_CONFIG command via Admin Pipe.");
+                    ReloadConfiguration();
+                    await writer.WriteLineAsync("OK:RELOADED");
+                }
+                else if (cmd.Equals("UNLOCK_AND_STOP", StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogWarning("Received authorized UNLOCK_AND_STOP maintenance command via Admin Pipe.");
+                    _maintenanceStopRequested = true;
+
+                    // Restore Admin control on service DACL so Setup/Uninstaller can cleanly update or delete the service
+                    RunHiddenSc($"sdset \"{ServiceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"");
+
+                    // Gracefully close SYSTEM-owned agent processes so binary files unlock for upgrade/uninstall
+                    TerminateAllAgentProcessesForMaintenance();
+
+                    await writer.WriteLineAsync("OK:UNLOCKED");
+                    await writer.FlushAsync();
+
+                    Environment.ExitCode = 0;
+                    _appLifetime.StopApplication();
+                    break;
+                }
+                else
+                {
+                    await writer.WriteLineAsync("ERR:UNKNOWN_COMMAND");
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Admin maintenance pipe error: {Message}", ex.Message);
+                try { await Task.Delay(500, stoppingToken); } catch { break; }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs every 1.0s locally from system boot: ensures a tamper-protected SYSTEM-owned ADGateKeeper.Agent.exe
+    /// is immediately launched into every active desktop session on logon and instantly revived if tampered with.
+    /// </summary>
+    private async Task RunFastSessionProtectionLoopAsync(string agentExePath, CancellationToken stoppingToken)
+    {
+        var tick = 0;
+        while (!stoppingToken.IsCancellationRequested && !_maintenanceStopRequested)
+        {
+            try
+            {
+                if (!File.Exists(ProcessHardening.MaintenanceMarkerPath) && File.Exists(agentExePath))
                 {
                     var sessions = WtsNative.EnumerateUserSessions();
+                    var activeIds = new HashSet<int>();
+
                     foreach (var sess in sessions.Where(s => s.Status == SessionStatus.Active))
                     {
+                        activeIds.Add(sess.WindowsSessionId);
                         if (!WtsNative.IsProtectedAgentRunningInSession(sess.WindowsSessionId, agentExePath))
                         {
-                            _logger.LogInformation(
-                                "Launching protected SYSTEM ADGateKeeper.Agent in Session #{Id} ({User})...",
-                                sess.WindowsSessionId, sess.Username);
+                            var wasAlreadyProtected = _knownProtectedSessions.Contains(sess.WindowsSessionId);
+                            if (wasAlreadyProtected)
+                            {
+                                _logger.LogWarning(
+                                    "TAMPER DETECTED: Protected ADGateKeeper.Agent disappeared in active Session #{Id} ({User}); reviving immediately!",
+                                    sess.WindowsSessionId, sess.Username);
+                            }
+                            else
+                            {
+                                _logger.LogInformation(
+                                    "Launching protected SYSTEM ADGateKeeper.Agent in Session #{Id} ({User})...",
+                                    sess.WindowsSessionId, sess.Username);
+                            }
 
                             var (launched, win32Err) = WtsNative.LaunchProtectedSystemAgentInSession(sess.WindowsSessionId, agentExePath);
-                            if (!launched)
+                            if (launched)
+                            {
+                                _knownProtectedSessions.Add(sess.WindowsSessionId);
+                            }
+                            else
                             {
                                 _logger.LogWarning(
                                     "Could not launch protected Agent in Session #{Id} yet (Win32 error {Err}); will retry.",
                                     sess.WindowsSessionId, win32Err);
                             }
                         }
+                        else
+                        {
+                            _knownProtectedSessions.Add(sess.WindowsSessionId);
+                        }
+                    }
+
+                    _knownProtectedSessions.RemoveWhere(id => !activeIds.Contains(id));
+
+                    // Every ~30 seconds verify service remains Automatic and hardened
+                    tick++;
+                    if (tick % 30 == 0)
+                    {
+                        RunHiddenSc($"config \"{ServiceName}\" start= auto");
                     }
                 }
             }
@@ -104,7 +249,7 @@ public sealed class WatchdogWorker : BackgroundService
 
             try
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(1500), stoppingToken);
+                await Task.Delay(TimeSpan.FromMilliseconds(1000), stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -115,7 +260,7 @@ public sealed class WatchdogWorker : BackgroundService
 
     private async Task RunServerSyncLoopAsync(CancellationToken stoppingToken)
     {
-        while (!stoppingToken.IsCancellationRequested)
+        while (!stoppingToken.IsCancellationRequested && !_maintenanceStopRequested)
         {
             var interval = 12;
             try
@@ -130,9 +275,10 @@ public sealed class WatchdogWorker : BackgroundService
                     LocalSessions = sessions
                 };
 
-                if (_http is not null)
+                var client = GetHttpClient();
+                if (client is not null)
                 {
-                    using var resp = await _http.PostAsJsonAsync("api/v1/agent/watchdog-sync", req, JsonOpts, stoppingToken);
+                    using var resp = await client.PostAsJsonAsync("api/v1/agent/watchdog-sync", req, JsonOpts, stoppingToken);
                     if (resp.IsSuccessStatusCode)
                     {
                         var sync = await resp.Content.ReadFromJsonAsync<WatchdogSyncResponse>(JsonOpts, stoppingToken);
@@ -184,12 +330,12 @@ public sealed class WatchdogWorker : BackgroundService
     {
         try
         {
-            // Only notify machine shutdown if OS is shutting down or no interactive user sessions remain
             var activeSessions = WtsNative.EnumerateUserSessions();
-            if (_http is not null && (Environment.HasShutdownStarted || activeSessions.Count == 0))
+            var client = GetHttpClient();
+            if (!_maintenanceStopRequested && client is not null && (Environment.HasShutdownStarted || activeSessions.Count == 0))
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-                await _http.PostAsJsonAsync("api/v1/agent/shutdown", new MachineShutdownRequest
+                await client.PostAsJsonAsync("api/v1/agent/shutdown", new MachineShutdownRequest
                 {
                     MachineName = Environment.MachineName,
                     Reason = "Workstation shutting down"
@@ -201,8 +347,46 @@ public sealed class WatchdogWorker : BackgroundService
             _logger.LogWarning("Failed to notify Central Server on shutdown: {Message}", ex.Message);
         }
 
-        _http?.Dispose();
+        lock (_httpLock)
+        {
+            _http?.Dispose();
+            _http = null;
+        }
         await base.StopAsync(cancellationToken);
+    }
+
+    private static void TerminateAllAgentProcessesForMaintenance()
+    {
+        try
+        {
+            foreach (var p in Process.GetProcessesByName("ADGateKeeper.Agent"))
+            {
+                try
+                {
+                    p.Kill(entireProcessTree: true);
+                    p.WaitForExit(3000);
+                }
+                catch { }
+                finally { p.Dispose(); }
+            }
+        }
+        catch { }
+    }
+
+    private static void RunHiddenSc(string args)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo
+            {
+                FileName = "sc.exe",
+                Arguments = args,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            p?.WaitForExit(4000);
+        }
+        catch { }
     }
 
     private static HttpClient CreateClient(AgentConfig config)

@@ -26,8 +26,11 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Border Width="44" Height="44" CornerRadius="10" Background="#2563EB">
-                <TextBlock Text="🛡" FontSize="21" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border x:Name="LogoBadge" Width="44" Height="44" CornerRadius="10" Background="#2563EB">
+                <Grid>
+                    <TextBlock x:Name="DefaultShieldIcon" Text="🛡" FontSize="21" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Image x:Name="ImgOrgLogo" Visibility="Collapsed" Stretch="Uniform" Margin="4" RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Grid>
             </Border>
             <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
                 <TextBlock x:Name="TxtServerTitle" Text="ADGateKeeper Central Server" FontSize="18" FontWeight="Bold"/>

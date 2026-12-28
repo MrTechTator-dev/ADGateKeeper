@@ -34,8 +34,10 @@ public static class AgentInstallerLogic
         void Log(int pct, string msg) => reportProgress(pct, msg);
 
         Log(5, "Preparing ADGateKeeper Endpoint Agent installation...");
-        await SetupEngine.StopAndDeleteServiceAsync(ServiceName, m => Log(12, m));
-        SetupEngine.KillProcesses("ADGateKeeper.Agent", m => Log(18, m));
+        await SetupEngine.RemoveWatchdogGuardianTaskAsync(m => Log(8, m));
+        await SetupEngine.PrepareProtectedServiceForMaintenanceAsync(ServiceName, m => Log(11, m));
+        await SetupEngine.StopAndDeleteServiceAsync(ServiceName, m => Log(15, m));
+        SetupEngine.KillProcesses("ADGateKeeper.Agent", m => Log(19, m));
         SetupEngine.KillProcesses("ADGateKeeper.AgentService", m => Log(22, m));
 
         Log(28, $"Extracting agent binaries to {opts.InstallDir}...");
@@ -76,19 +78,25 @@ public static class AgentInstallerLogic
             // copy of ADGateKeeper.Agent.exe; the boot-started SYSTEM Watchdog Service injects the protected SYSTEM Agent.
             SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(72, m));
 
+            SetupEngine.ClearMaintenanceMarker();
             await SetupEngine.InstallAndStartServiceAsync(
                 ServiceName,
                 "ADGateKeeper Endpoint Watchdog Service",
                 "Tamper-resistant SYSTEM boot watchdog service for ADGateKeeper concurrent login enforcement.",
                 serviceExe,
-                m => Log(84, m));
+                m => Log(82, m),
+                tamperHardened: true);
+
+            await SetupEngine.InstallWatchdogGuardianTaskAsync(ServiceName, m => Log(87, m));
         }
         else if (opts.RegisterStartupApp)
         {
+            SetupEngine.ClearMaintenanceMarker();
             SetupEngine.SetAllUsersStartupApp(StartupValueName, $"\"{agentExe}\"", m => Log(72, m));
         }
         else
         {
+            SetupEngine.ClearMaintenanceMarker();
             SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(72, m));
         }
 
@@ -143,10 +151,13 @@ public static class AgentInstallerLogic
             ? installDir
             : SetupEngine.GetInstalledLocation(ProductKey) ?? @"C:\Program Files\ADGateKeeper\Agent";
 
-        Log(10, "Stopping ADGateKeeper Watchdog Service and Endpoint Agent...");
-        await SetupEngine.StopAndDeleteServiceAsync(ServiceName, m => Log(25, m));
+        Log(10, "Unlocking and stopping ADGateKeeper Watchdog Service and Endpoint Agent...");
+        await SetupEngine.RemoveWatchdogGuardianTaskAsync(m => Log(15, m));
+        await SetupEngine.PrepareProtectedServiceForMaintenanceAsync(ServiceName, m => Log(20, m));
+        await SetupEngine.StopAndDeleteServiceAsync(ServiceName, m => Log(28, m));
         SetupEngine.KillProcesses("ADGateKeeper.Agent", m => Log(38, m));
         SetupEngine.KillProcesses("ADGateKeeper.AgentService", m => Log(45, m));
+        SetupEngine.ClearMaintenanceMarker();
 
         Log(55, "Removing All-Users Startup App registry entry and Start Menu shortcuts...");
         SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(62, m));

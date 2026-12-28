@@ -4,11 +4,22 @@
     user: null,
     activeTab: 'overview',
     settings: null,
+    branding: { organizationName: 'ADGateKeeper', logoPreset: 'shield', logoDataUrl: '', logoVersion: 'default' },
+    draftBranding: { organizationName: 'ADGateKeeper', logoPreset: 'shield', logoDataUrl: '' },
     policies: [],
     admins: [],
     sse: null,
     refreshTimer: null,
     livePollInterval: null
+  };
+
+  const LOGO_PRESETS = {
+    shield: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/><path d="M9 12l2 2 4-4"/></svg>`,
+    building: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></svg>`,
+    lock: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1.5"/></svg>`,
+    globe: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+    hexagon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><polyline points="8.5 12 11 14.5 16 9.5"/></svg>`,
+    key: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/></svg>`
   };
 
   const $ = (id) => document.getElementById(id);
@@ -221,6 +232,8 @@
     $('createApiKeyBtn').classList.toggle('hidden', !can('canManageApiKeys'));
     $('addAdminBtn').classList.toggle('hidden', !can('canManageUsers'));
     $('saveServerMetaBtn').classList.toggle('hidden', !can('canManagePolicies'));
+    $('saveBrandingBtn').classList.toggle('hidden', !can('canManagePolicies'));
+    $('resetBrandingBtn').classList.toggle('hidden', !can('canManagePolicies'));
     $('exportCsvBtn').classList.toggle('hidden', !can('canExportAudit'));
     $('apiKeyRevealBar').classList.toggle('hidden', !isFullPrivilege());
 
@@ -264,6 +277,8 @@
           toast(`Network disconnected: ${evt.data?.machineName}`, 'err');
         } else if (eventName === 'agent_updated' && evt.data?.isOnline === true && evt.data?.machineName) {
           toast(`Endpoint online: ${evt.data.machineName}`, 'ok');
+        } else if (eventName === 'branding_changed' && evt.data) {
+          applyBranding(evt.data);
         }
       } catch {}
       scheduleRefresh(eventName);
@@ -799,13 +814,18 @@
 
   // SECURITY & KEYS
   async function loadSecuritySettings() {
-    const [keys, admins, settings] = await Promise.all([
+    const [keys, admins, settings, branding] = await Promise.all([
       api('/api/v1/admin/apikeys'),
       api('/api/v1/admin/users'),
-      api('/api/v1/admin/settings')
+      api('/api/v1/admin/settings'),
+      fetch('/api/v1/branding').then(r => r.ok ? r.json() : state.branding).catch(() => state.branding)
     ]);
     state.settings = settings;
     state.admins = admins;
+    if (branding) {
+      applyBranding(branding);
+      syncBrandingEditorFromState();
+    }
 
     $('metaServerName').value = settings.serverDisplayName || '';
     $('metaAdDomain').value = settings.adDomainName || '';
@@ -1181,5 +1201,222 @@
     };
   });
 
+  // ORGANIZATION BRANDING & CUSTOM LOGO
+  function renderLogoInto(el, branding) {
+    if (!el) return;
+    const dataUrl = branding?.logoDataUrl || '';
+    const preset = branding?.logoPreset || 'shield';
+    if (dataUrl && (dataUrl.startsWith('data:image/png;base64,') || dataUrl.startsWith('data:image/jpeg;base64,'))) {
+      el.classList.add('custom-img');
+      el.innerHTML = `<img src="${esc(dataUrl)}" alt="Organization Logo" />`;
+    } else {
+      el.classList.remove('custom-img');
+      el.innerHTML = LOGO_PRESETS[preset] || LOGO_PRESETS.shield;
+    }
+  }
+
+  function applyBranding(b) {
+    if (!b) return;
+    state.branding = {
+      organizationName: b.organizationName || 'ADGateKeeper',
+      logoPreset: b.logoPreset || 'shield',
+      logoDataUrl: b.logoDataUrl || '',
+      logoVersion: b.logoVersion || 'default'
+    };
+
+    const title = state.branding.organizationName;
+    if ($('loginBrandTitle')) $('loginBrandTitle').textContent = title;
+    if ($('sidebarBrandTitle')) $('sidebarBrandTitle').textContent = title;
+    document.title = `${title} — Concurrent Login Control Center`;
+
+    renderLogoInto($('loginLogoSlot'), state.branding);
+    renderLogoInto($('sidebarLogoSlot'), state.branding);
+
+    const defaultFaviconHref = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M16 5L7 8.5v7c0 5.5 3.8 10.6 9 11.8 5.2-1.2 9-6.3 9-11.8v-7L16 5z' fill='none' stroke='white' stroke-width='2.2'/%3E%3Cpath d='M12 16l3 3 5-6' fill='none' stroke='%2334d399' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E";
+    if ($('dynamicFavicon')) {
+      if (state.branding.logoDataUrl) {
+        $('dynamicFavicon').setAttribute('type', 'image/png');
+        $('dynamicFavicon').setAttribute('href', state.branding.logoDataUrl);
+      } else {
+        $('dynamicFavicon').setAttribute('type', 'image/svg+xml');
+        $('dynamicFavicon').setAttribute('href', defaultFaviconHref);
+      }
+    }
+  }
+
+  function syncBrandingEditorFromState() {
+    state.draftBranding = {
+      organizationName: state.branding.organizationName || 'ADGateKeeper',
+      logoPreset: state.branding.logoPreset || 'shield',
+      logoDataUrl: state.branding.logoDataUrl || ''
+    };
+    if ($('brandOrgName')) $('brandOrgName').value = state.draftBranding.organizationName;
+    updateBrandingPreview();
+  }
+
+  function updateBrandingPreview() {
+    document.querySelectorAll('#logoPresetGrid .preset-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.preset === state.draftBranding.logoPreset);
+    });
+    renderLogoInto($('brandPreviewLogo'), state.draftBranding);
+    if ($('brandPreviewName')) $('brandPreviewName').textContent = state.draftBranding.organizationName || 'ADGateKeeper';
+  }
+
+  // Render crisp 256x256 PNG from built-in SVG preset so WPF Agent & ServerTray display the exact same logo
+  function renderPresetToPngDataUrl(presetKey) {
+    return new Promise((resolve) => {
+      const innerSvg = LOGO_PRESETS[presetKey] || LOGO_PRESETS.shield;
+      const styledSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2563eb"/><stop offset="100%" stop-color="#0ea5e9"/></linearGradient></defs>
+        <rect width="256" height="256" rx="52" fill="url(#g)"/>
+        <g transform="translate(48,48) scale(6.6667)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${innerSvg.replace(/<svg[^>]*>|<\/svg>/g, '')}</g>
+      </svg>`;
+      const blob = new Blob([styledSvg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 256;
+          canvas.height = 256;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, 256, 256);
+          resolve(canvas.toDataURL('image/png'));
+        } catch { resolve(''); }
+        finally { URL.revokeObjectURL(url); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+      img.src = url;
+    });
+  }
+
+  // Normalize any uploaded organization image (PNG/JPG/WebP/SVG) into a centered 256x256 transparent PNG
+  function normalizeImageFileToPng(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, size, size);
+            const scale = Math.min(size / img.width, size / img.height);
+            const w = Math.round(img.width * scale);
+            const h = Math.round(img.height * scale);
+            const x = Math.round((size - w) / 2);
+            const y = Math.round((size - h) / 2);
+            ctx.drawImage(img, x, y, w, h);
+            resolve(canvas.toDataURL('image/png'));
+          } catch (err) { reject(err); }
+        };
+        img.onerror = () => reject(new Error('Selected file could not be decoded as an image.'));
+        img.src = reader.result;
+      };
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function initBrandingControls() {
+    document.querySelectorAll('[data-preset-preview]').forEach(el => {
+      const k = el.dataset.presetPreview;
+      el.innerHTML = LOGO_PRESETS[k] || LOGO_PRESETS.shield;
+    });
+
+    if ($('brandOrgName')) {
+      $('brandOrgName').addEventListener('input', () => {
+        state.draftBranding.organizationName = $('brandOrgName').value.trim() || 'ADGateKeeper';
+        updateBrandingPreview();
+      });
+    }
+
+    document.querySelectorAll('#logoPresetGrid .preset-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.preset;
+        state.draftBranding.logoPreset = key;
+        state.draftBranding.logoDataUrl = key === 'shield' ? '' : await renderPresetToPngDataUrl(key);
+        if ($('brandLogoFile')) $('brandLogoFile').value = '';
+        if ($('brandFileNote')) $('brandFileNote').textContent = key === 'shield'
+          ? 'Using default ADGateKeeper shield logo.'
+          : `Preset '${key}' selected — click Save Branding to push to dashboard & endpoints.`;
+        updateBrandingPreview();
+      });
+    });
+
+    if ($('brandLogoFile')) {
+      $('brandLogoFile').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const pngDataUrl = await normalizeImageFileToPng(file);
+          state.draftBranding.logoPreset = 'custom';
+          state.draftBranding.logoDataUrl = pngDataUrl;
+          if ($('brandFileNote')) $('brandFileNote').textContent = `Loaded '${file.name}' (256×256 PNG) — click Save Branding to apply.`;
+          updateBrandingPreview();
+        } catch (err) {
+          toast(err.message || 'Invalid image file.', 'err');
+        }
+      });
+    }
+
+    if ($('saveBrandingBtn')) {
+      $('saveBrandingBtn').addEventListener('click', async () => {
+        try {
+          let payloadUrl = state.draftBranding.logoDataUrl || '';
+          if (state.draftBranding.logoPreset !== 'shield' && state.draftBranding.logoPreset !== 'custom' && !payloadUrl) {
+            payloadUrl = await renderPresetToPngDataUrl(state.draftBranding.logoPreset);
+          }
+          const saved = await api('/api/v1/admin/branding', {
+            method: 'POST',
+            body: JSON.stringify({
+              organizationName: ($('brandOrgName').value || '').trim() || 'ADGateKeeper',
+              logoPreset: state.draftBranding.logoPreset || 'shield',
+              logoDataUrl: payloadUrl
+            })
+          });
+          applyBranding(saved);
+          syncBrandingEditorFromState();
+          toast('Organization branding saved and synced to endpoints.');
+        } catch (err) { toast(err.message, 'err'); }
+      });
+    }
+
+    if ($('resetBrandingBtn')) {
+      $('resetBrandingBtn').addEventListener('click', async () => {
+        try {
+          const saved = await api('/api/v1/admin/branding', {
+            method: 'POST',
+            body: JSON.stringify({
+              organizationName: 'ADGateKeeper',
+              logoPreset: 'shield',
+              logoDataUrl: ''
+            })
+          });
+          if ($('brandLogoFile')) $('brandLogoFile').value = '';
+          applyBranding(saved);
+          syncBrandingEditorFromState();
+          toast('Organization branding reset to default.');
+        } catch (err) { toast(err.message, 'err'); }
+      });
+    }
+  }
+
+  async function loadPublicBranding() {
+    try {
+      const r = await fetch('/api/v1/branding');
+      if (r.ok) {
+        const b = await r.json();
+        applyBranding(b);
+        syncBrandingEditorFromState();
+      }
+    } catch { }
+  }
+
+  initBrandingControls();
+  loadPublicBranding();
   tryRestoreSession();
 })();

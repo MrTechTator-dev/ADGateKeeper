@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ADGateKeeper.Agent.Services;
 using ADGateKeeper.Shared;
@@ -50,9 +51,25 @@ public partial class BlockWindow : Window
         Action onExecuteLogoff,
         string userSid = "",
         int windowsSessionId = 0,
-        AgentLogger? logger = null)
+        AgentLogger? logger = null,
+        string organizationName = "ADGateKeeper",
+        BitmapImage? organizationLogo = null)
     {
         InitializeComponent();
+
+        var orgLabel = string.IsNullOrWhiteSpace(organizationName) ? "ADGateKeeper" : organizationName.Trim();
+        Title = $"{orgLabel} Security Notice";
+        SubtitleText.Text = $"{orgLabel} Active Directory Session Protection";
+
+        if (organizationLogo is not null)
+        {
+            ImgOrgLogo.Source = organizationLogo;
+            ImgOrgLogo.Visibility = Visibility.Visible;
+            DefaultShieldIcon.Visibility = Visibility.Collapsed;
+            IconBadge.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(15, 23, 42));
+            IconBadge.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(239, 68, 68));
+            IconBadge.BorderThickness = new Thickness(1.5);
+        }
 
         _totalSeconds = Math.Max(1, graceSeconds);
         _remainingSeconds = graceSeconds;
@@ -103,7 +120,10 @@ public partial class BlockWindow : Window
 
         if (isWarnOnlyOrSimulated)
         {
-            IconBadge.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(217, 119, 6));
+            if (ImgOrgLogo.Visibility != Visibility.Visible)
+                IconBadge.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(217, 119, 6));
+            else
+                IconBadge.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(217, 119, 6));
             ModePill.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(120, 53, 15));
             ModePillText.Text = isSimulationMode ? "SIMULATION MODE" : "AUDIT / WARN ONLY";
             ModePillText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(253, 230, 138));

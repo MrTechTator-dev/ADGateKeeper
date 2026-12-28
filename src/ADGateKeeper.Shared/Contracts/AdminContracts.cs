@@ -257,8 +257,26 @@ public sealed class ServerLocalStatusDto
     public int OfflineAgentsCount { get; set; }
     public int BlockedLast24h { get; set; }
     public string DatabasePath { get; set; } = string.Empty;
+    public string OrganizationName { get; set; } = "ADGateKeeper";
+    public string BrandLogoVersion { get; set; } = "default";
     public DateTime StartedAtUtc { get; set; }
     public DateTime TimeUtc { get; set; }
+}
+
+public sealed class BrandingDto
+{
+    public string OrganizationName { get; set; } = "ADGateKeeper";
+    public string ServerDisplayName { get; set; } = "ADGateKeeper Central Server";
+    public string LogoPreset { get; set; } = "shield";
+    public string LogoDataUrl { get; set; } = string.Empty;
+    public string LogoVersion { get; set; } = "default";
+}
+
+public sealed class UpdateBrandingRequest
+{
+    public string? OrganizationName { get; set; }
+    public string? LogoPreset { get; set; }
+    public string? LogoDataUrl { get; set; }
 }
 
 public sealed class CreateApiKeyRequest

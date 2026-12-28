@@ -155,6 +155,20 @@ public static class ServerBootstrap
 
         var serverStartedAtUtc = DateTime.UtcNow;
 
+        // Public organization branding endpoint (used by Web Login, Dashboard, ServerTray, and Endpoint Agents)
+        app.MapGet("/api/v1/branding", async (GateKeeperDbContext db, CancellationToken ct) =>
+        {
+            var s = await db.Settings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1, ct) ?? new ServerSettingsEntity();
+            return Results.Ok(new BrandingDto
+            {
+                OrganizationName = string.IsNullOrWhiteSpace(s.OrganizationName) ? "ADGateKeeper" : s.OrganizationName,
+                ServerDisplayName = string.IsNullOrWhiteSpace(s.ServerDisplayName) ? "ADGateKeeper Central Server" : s.ServerDisplayName,
+                LogoPreset = string.IsNullOrWhiteSpace(s.BrandLogoPreset) ? "shield" : s.BrandLogoPreset,
+                LogoDataUrl = s.BrandLogoDataUrl ?? string.Empty,
+                LogoVersion = string.IsNullOrWhiteSpace(s.BrandLogoVersion) ? "default" : s.BrandLogoVersion
+            });
+        });
+
         // Public health endpoint
         app.MapGet("/health", async (GateKeeperDbContext db, CancellationToken ct) =>
         {
@@ -197,6 +211,8 @@ public static class ServerBootstrap
                 OfflineAgentsCount = Math.Max(0, agents.Count - onlineAgents),
                 BlockedLast24h = blocked24h,
                 DatabasePath = dbPath,
+                OrganizationName = string.IsNullOrWhiteSpace(settings.OrganizationName) ? "ADGateKeeper" : settings.OrganizationName,
+                BrandLogoVersion = string.IsNullOrWhiteSpace(settings.BrandLogoVersion) ? "default" : settings.BrandLogoVersion,
                 StartedAtUtc = serverStartedAtUtc,
                 TimeUtc = now
             });

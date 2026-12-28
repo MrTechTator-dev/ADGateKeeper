@@ -430,6 +430,81 @@ public static class AdminEndpoints
             return Results.Ok(ToSettingsDto(s));
         }).RequirePermission(p => p.CanManagePolicies, "Manage Policies & Settings");
 
+        // Organization Branding & Custom Logo (synced to Web Dashboard, Login, ServerTray, and Endpoint Agents)
+        admin.MapPost("/branding", async (UpdateBrandingRequest req, GateKeeperDbContext db, RealtimeEventBus bus, HttpContext ctx, CancellationToken ct) =>
+        {
+            var s = await db.Settings.FirstOrDefaultAsync(x => x.Id == 1, ct);
+            if (s is null)
+            {
+                s = new ServerSettingsEntity { Id = 1, JwtSigningSecret = CryptoHelpers.GenerateSecret(48) };
+                db.Settings.Add(s);
+            }
+
+            var allowedPresets = new[] { "shield", "building", "lock", "globe", "hexagon", "key", "custom" };
+            var preset = allowedPresets.FirstOrDefault(p => p.Equals(req.LogoPreset?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? "shield";
+            var orgName = string.IsNullOrWhiteSpace(req.OrganizationName) ? "ADGateKeeper" : req.OrganizationName.Trim();
+            if (orgName.Length > 64) orgName = orgName[..64];
+
+            var dataUrl = (req.LogoDataUrl ?? string.Empty).Trim();
+            if (preset == "shield" && string.IsNullOrEmpty(dataUrl))
+            {
+                dataUrl = string.Empty;
+            }
+            else if (!string.IsNullOrEmpty(dataUrl))
+            {
+                if (dataUrl.Length > 720_000)
+                    return Results.BadRequest(new { error = "Logo image is too large. Please upload an image under 512 KB." });
+
+                var validPrefix = dataUrl.StartsWith("data:image/png;base64,", StringComparison.OrdinalIgnoreCase) ||
+                                  dataUrl.StartsWith("data:image/jpeg;base64,", StringComparison.OrdinalIgnoreCase);
+                if (!validPrefix)
+                    return Results.BadRequest(new { error = "Logo must be encoded as a PNG or JPEG data URL." });
+
+                var comma = dataUrl.IndexOf(',');
+                try
+                {
+                    var bytes = Convert.FromBase64String(dataUrl[(comma + 1)..]);
+                    if (bytes.Length < 16)
+                        return Results.BadRequest(new { error = "Uploaded logo data is empty or invalid." });
+                }
+                catch
+                {
+                    return Results.BadRequest(new { error = "Invalid base64 image payload." });
+                }
+            }
+
+            var versionHash = (preset == "shield" && string.IsNullOrEmpty(dataUrl) && orgName == "ADGateKeeper")
+                ? "default"
+                : CryptoHelpers.HashApiKey($"{orgName}|{preset}|{dataUrl}")[..12];
+
+            s.OrganizationName = orgName;
+            s.BrandLogoPreset = preset;
+            s.BrandLogoDataUrl = dataUrl;
+            s.BrandLogoVersion = versionHash;
+            s.UpdatedAtUtc = DateTime.UtcNow;
+
+            db.AuditLogs.Add(new AuditLogEntry
+            {
+                TimestampUtc = DateTime.UtcNow,
+                EventType = AuditEventType.SettingsUpdated,
+                Severity = AuditSeverity.Info,
+                Actor = ctx.GetAdminUser().Username,
+                Details = $"Updated organization branding: Name='{s.OrganizationName}', LogoPreset='{s.BrandLogoPreset}', Version='{s.BrandLogoVersion}'."
+            });
+            await db.SaveChangesAsync(ct);
+
+            var dto = new BrandingDto
+            {
+                OrganizationName = s.OrganizationName,
+                ServerDisplayName = s.ServerDisplayName,
+                LogoPreset = s.BrandLogoPreset,
+                LogoDataUrl = s.BrandLogoDataUrl,
+                LogoVersion = s.BrandLogoVersion
+            };
+            bus.PublishDashboardEvent("branding_changed", dto);
+            return Results.Ok(dto);
+        }).RequirePermission(p => p.CanManagePolicies, "Manage Organization Branding");
+
         // Managed Endpoint Agents
         admin.MapGet("/agents", async (GateKeeperDbContext db, CancellationToken ct) =>
         {

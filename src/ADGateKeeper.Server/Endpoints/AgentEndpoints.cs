@@ -30,7 +30,9 @@ public static class AgentEndpoints
                 ServerVersion = ProductVersion.Current,
                 ServerTimeUtc = DateTime.UtcNow,
                 EnforcementMode = settings.EnforcementMode,
-                DefaultMaxSessions = settings.DefaultMaxConcurrentSessions
+                DefaultMaxSessions = settings.DefaultMaxConcurrentSessions,
+                OrganizationName = string.IsNullOrWhiteSpace(settings.OrganizationName) ? "ADGateKeeper" : settings.OrganizationName,
+                BrandLogoVersion = string.IsNullOrWhiteSpace(settings.BrandLogoVersion) ? "default" : settings.BrandLogoVersion
             });
         });
 

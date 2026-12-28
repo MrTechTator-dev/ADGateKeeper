@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ADGateKeeper.Shared.Config;
 using ADGateKeeper.Shared.Contracts;
+using ADGateKeeper.Shared.Security;
 
 namespace ADGateKeeper.Agent.Services;
 
@@ -108,20 +109,28 @@ public static class AgentConfigUpdater
         }
         catch { }
 
-        // Restart Watchdog Service if installed so it immediately switches to the new API key / Server URL
+        // Notify the tamper-hardened Watchdog Service to hot-reload configuration over the authenticated Admin Pipe
         var serviceNote = string.Empty;
         try
         {
-            var qCode = await RunHiddenAsync("sc.exe", "query \"ADGateKeeperAgentService\"");
-            if (qCode == 0)
+            var (pipeOk, _) = await ProcessHardening.SendWatchdogAdminCommandAsync("RELOAD_CONFIG", timeoutMs: 3000);
+            if (pipeOk)
             {
-                await RunHiddenAsync("powershell.exe",
-                    "-NoProfile -NonInteractive -Command \"Restart-Service -Name 'ADGateKeeperAgentService' -Force -ErrorAction SilentlyContinue\"");
-                serviceNote = " Watchdog Service restarted and active Agent notified.";
+                serviceNote = " Watchdog Service hot-reloaded new settings and active Agent notified.";
             }
             else
             {
-                serviceNote = " Active Agent notified to hot-reload.";
+                var qCode = await RunHiddenAsync("sc.exe", "query \"ADGateKeeperAgentService\"");
+                if (qCode == 0)
+                {
+                    await RunHiddenAsync("powershell.exe",
+                        "-NoProfile -NonInteractive -Command \"Restart-Service -Name 'ADGateKeeperAgentService' -Force -ErrorAction SilentlyContinue\"");
+                    serviceNote = " Watchdog Service restarted and active Agent notified.";
+                }
+                else
+                {
+                    serviceNote = " Active Agent notified to hot-reload.";
+                }
             }
         }
         catch { }

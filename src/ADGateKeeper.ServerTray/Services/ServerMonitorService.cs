@@ -20,6 +20,8 @@ public sealed class ServerWidgetSnapshot
     public bool ServiceRunning { get; init; }
     public bool HttpHealthy { get; init; }
     public string ServerName { get; init; } = "ADGateKeeper Central Server";
+    public string OrganizationName { get; init; } = "ADGateKeeper";
+    public string LogoDataUrl { get; init; } = "";
     public string DashboardUrl { get; init; } = "http://localhost:5443";
     public string ModeSummary { get; init; } = "—";
     public int ActiveSessions { get; init; }
@@ -38,6 +40,9 @@ public sealed class ServerMonitorService : IDisposable
     public const string ServiceName = "ADGateKeeperServer";
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(3) };
+    private string _cachedLogoVersion = "";
+    private string _cachedLogoDataUrl = "";
+    private string _cachedOrgName = "ADGateKeeper";
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() }
@@ -101,6 +106,26 @@ public sealed class ServerMonitorService : IDisposable
                         : $"{(int)up.TotalHours:D2}h {up.Minutes:D2}m {up.Seconds:D2}s";
 
                     var isWarnMode = d.EnforcementMode != EnforcementMode.Enforce;
+                    var targetLogoVer = string.IsNullOrWhiteSpace(d.BrandLogoVersion) ? "default" : d.BrandLogoVersion;
+                    if (!string.Equals(targetLogoVer, _cachedLogoVersion, StringComparison.Ordinal))
+                    {
+                        try
+                        {
+                            using var bResp = await _http.GetAsync($"http://127.0.0.1:{port}/api/v1/branding", ct);
+                            if (bResp.IsSuccessStatusCode)
+                            {
+                                var branding = await bResp.Content.ReadFromJsonAsync<BrandingDto>(JsonOpts, ct);
+                                if (branding is not null)
+                                {
+                                    _cachedLogoVersion = branding.LogoVersion;
+                                    _cachedLogoDataUrl = branding.LogoDataUrl ?? string.Empty;
+                                    _cachedOrgName = string.IsNullOrWhiteSpace(branding.OrganizationName) ? "ADGateKeeper" : branding.OrganizationName;
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+
                     return new ServerWidgetSnapshot
                     {
                         StatusLabel = d.EnforcementMode == EnforcementMode.WarnOnly ? "WARN ONLY" :
@@ -111,6 +136,8 @@ public sealed class ServerMonitorService : IDisposable
                         ServiceRunning = svcRunning,
                         HttpHealthy = true,
                         ServerName = d.ServerName,
+                        OrganizationName = _cachedOrgName,
+                        LogoDataUrl = _cachedLogoDataUrl,
                         DashboardUrl = dashUrl,
                         ModeSummary = $"{d.EnforcementMode}  ·  Default Max {d.DefaultMaxSessions}",
                         ActiveSessions = d.ActiveSessionsCount,
