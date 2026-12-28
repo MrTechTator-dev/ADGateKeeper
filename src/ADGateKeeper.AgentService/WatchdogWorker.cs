@@ -29,6 +29,7 @@ public sealed class WatchdogWorker : BackgroundService
     };
 
     private readonly object _httpLock = new();
+    private readonly object _logLock = new();
     private readonly FileSystemLockGuard _installLockGuard = new();
     private readonly FileSystemLockGuard _configLockGuard = new();
     private AgentConfig _config = new();
@@ -36,10 +37,26 @@ public sealed class WatchdogWorker : BackgroundService
     private readonly SemaphoreSlim _wakeSignal = new(0, 1);
     private readonly HashSet<int> _knownProtectedSessions = new();
     private volatile bool _maintenanceStopRequested;
+    private int _aclEnforcementInProgress;
 
     private static string AgentDataDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "ADGateKeeper", "Agent");
+
+    private void WriteWatchdogLog(string level, string message)
+    {
+        try
+        {
+            var logDir = string.IsNullOrWhiteSpace(_config.LogDirectory)
+                ? Path.Combine(AgentDataDir, "Logs")
+                : _config.LogDirectory;
+            Directory.CreateDirectory(logDir);
+            var file = Path.Combine(logDir, $"watchdog-{DateTime.UtcNow:yyyy-MM-dd}.log");
+            var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}";
+            lock (_logLock) File.AppendAllText(file, line);
+        }
+        catch { }
+    }
 
     public WatchdogWorker(ILogger<WatchdogWorker> logger, IHostApplicationLifetime appLifetime)
     {
@@ -49,6 +66,9 @@ public sealed class WatchdogWorker : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Yield immediately so Windows Service Control Manager receives SERVICE_RUNNING in <50ms at system boot
+        await Task.Yield();
+
         // Harden the Watchdog Service process DACL so standard users & normal admin handles cannot terminate it
         if (ProcessHardening.HardenCurrentProcessDacl(out var daclErr))
         {
@@ -60,14 +80,16 @@ public sealed class WatchdogWorker : BackgroundService
         }
 
         ReloadConfiguration();
+        try { Directory.CreateDirectory(FileSystemLockGuard.AgentRuntimeExtractDir); } catch { }
         var agentExePath = Path.Combine(AppContext.BaseDirectory, "ADGateKeeper.Agent.exe");
 
-        // Apply kernel-level anti-delete/anti-rename file locks + SYSTEM-only NTFS ACLs on install & data directories
-        ApplyFileSystemTamperFortress(initial: true);
+        // Acquire fast kernel-level anti-delete/anti-rename locks immediately; apply recursive NTFS ACLs asynchronously
+        ApplyFileSystemTamperFortress(initial: true, enforceAcls: true);
 
         NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
         _logger.LogInformation("ADGateKeeper Watchdog Service v{Ver} started on {Machine}. Target Server: {Url}",
             ProductVersion.Current, Environment.MachineName, _config.ServerUrl);
+        WriteWatchdogLog("INFO", $"Watchdog Service v{ProductVersion.Current} started on {Environment.MachineName} (System={ProcessHardening.IsRunningAsSystem()}, BaseDir={AppContext.BaseDirectory}, Target={_config.ServerUrl})");
 
         try
         {
@@ -84,7 +106,7 @@ public sealed class WatchdogWorker : BackgroundService
         }
     }
 
-    private void ApplyFileSystemTamperFortress(bool initial)
+    private void ApplyFileSystemTamperFortress(bool initial, bool enforceAcls)
     {
         if (_maintenanceStopRequested || File.Exists(ProcessHardening.MaintenanceMarkerPath))
             return;
@@ -92,18 +114,32 @@ public sealed class WatchdogWorker : BackgroundService
         var lockedFiles = _installLockGuard.LockDirectoryAndAllFiles(AppContext.BaseDirectory);
         _configLockGuard.LockFile(AgentConfig.DefaultConfigPath);
 
-        if (ProcessHardening.IsRunningAsSystem())
-        {
-            FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AppContext.BaseDirectory);
-            if (Directory.Exists(AgentDataDir))
-                FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AgentDataDir);
-        }
-
         if (initial)
         {
             _logger.LogInformation(
                 "Filesystem Tamper Fortress active: locked {Files} binary file(s) and {Dirs} directory handle(s) in {Dir} + config lock.",
                 lockedFiles, _installLockGuard.LockedDirectoryCount, AppContext.BaseDirectory);
+            WriteWatchdogLog("INFO", $"Locked {lockedFiles} binary file(s) and {_installLockGuard.LockedDirectoryCount} dir handle(s) in {AppContext.BaseDirectory}");
+        }
+
+        if (enforceAcls && ProcessHardening.IsRunningAsSystem() && Interlocked.CompareExchange(ref _aclEnforcementInProgress, 1, 0) == 0)
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    if (_maintenanceStopRequested || File.Exists(ProcessHardening.MaintenanceMarkerPath))
+                        return;
+                    FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AppContext.BaseDirectory);
+                    if (Directory.Exists(AgentDataDir))
+                        FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AgentDataDir);
+                }
+                catch { }
+                finally
+                {
+                    Interlocked.Exchange(ref _aclEnforcementInProgress, 0);
+                }
+            });
         }
     }
 
@@ -294,16 +330,18 @@ public sealed class WatchdogWorker : BackgroundService
                                     sess.WindowsSessionId, sess.Username);
                             }
 
-                            var (launched, win32Err) = WtsNative.LaunchProtectedSystemAgentInSession(sess.WindowsSessionId, agentExePath);
+                            var (launched, win32Err, launchedPid) = WtsNative.LaunchProtectedSystemAgentInSession(sess.WindowsSessionId, agentExePath);
                             if (launched)
                             {
                                 _knownProtectedSessions.Add(sess.WindowsSessionId);
+                                WriteWatchdogLog("INFO", $"Launched protected SYSTEM Agent PID={launchedPid} in Session #{sess.WindowsSessionId} ({sess.Username})");
                             }
                             else
                             {
                                 _logger.LogWarning(
                                     "Could not launch protected Agent in Session #{Id} yet (Win32 error {Err}); will retry.",
                                     sess.WindowsSessionId, win32Err);
+                                WriteWatchdogLog("WARN", $"Failed to launch Agent in Session #{sess.WindowsSessionId} (Win32 error {win32Err})");
                             }
                         }
                         else
@@ -314,12 +352,15 @@ public sealed class WatchdogWorker : BackgroundService
 
                     _knownProtectedSessions.RemoveWhere(id => !activeIds.Contains(id));
 
-                    // Every ~15 seconds verify service remains Automatic and filesystem locks + SYSTEM-only NTFS ACLs hold
+                    // Refresh kernel file locks every 15s and re-assert SYSTEM-only NTFS ACLs + Auto startup every 60s asynchronously
                     tick++;
                     if (tick % 15 == 0)
                     {
-                        RunHiddenSc($"config \"{ServiceName}\" start= auto");
-                        ApplyFileSystemTamperFortress(initial: false);
+                        ApplyFileSystemTamperFortress(initial: false, enforceAcls: tick % 60 == 0);
+                    }
+                    if (tick % 60 == 0)
+                    {
+                        _ = Task.Run(() => RunHiddenSc($"config \"{ServiceName}\" start= auto"));
                     }
                 }
             }

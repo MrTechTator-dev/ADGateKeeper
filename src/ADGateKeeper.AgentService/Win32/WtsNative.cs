@@ -244,19 +244,24 @@ public static class WtsNative
     /// security context with a protected DACL (SYSTEM + Administrators only), preventing standard users from
     /// terminating the process or process tree via Task Manager or taskkill.
     /// </summary>
-    public static (bool Ok, int Win32Error) LaunchProtectedSystemAgentInSession(int sessionId, string agentExePath)
+    public static (bool Ok, int Win32Error, int LaunchedPid) LaunchProtectedSystemAgentInSession(int sessionId, string agentExePath)
     {
         if (!File.Exists(agentExePath))
-            return (false, 2); // ERROR_FILE_NOT_FOUND
+            return (false, 2, 0); // ERROR_FILE_NOT_FOUND
 
         // Confirm interactive user session token is ready before spawning onto winsta0\default
         if (!WTSQueryUserToken((uint)sessionId, out var probeUserToken))
-            return (false, Marshal.GetLastWin32Error());
+            return (false, Marshal.GetLastWin32Error(), 0);
         CloseHandle(probeUserToken);
+
+        // Ensure SYSTEM-writable single-file native extraction directory exists before launching WPF Agent
+        var runtimeExtractDir = FileSystemLockGuard.AgentRuntimeExtractDir;
+        try { Directory.CreateDirectory(runtimeExtractDir); } catch { }
 
         var selfToken = IntPtr.Zero;
         var primarySystemToken = IntPtr.Zero;
-        var envBlock = IntPtr.Zero;
+        var rawEnvBlock = IntPtr.Zero;
+        var customEnvPtr = IntPtr.Zero;
         var pSd = IntPtr.Zero;
 
         try
@@ -265,7 +270,7 @@ public static class WtsNative
                     GetCurrentProcess(),
                     TokenDuplicate | TokenQuery | TokenAssignPrimary | TokenAdjustSessionId | TokenAdjustDefault,
                     out selfToken))
-                return (false, Marshal.GetLastWin32Error());
+                return (false, Marshal.GetLastWin32Error(), 0);
 
             if (!DuplicateTokenEx(
                     selfToken,
@@ -274,13 +279,36 @@ public static class WtsNative
                     SecurityImpersonation,
                     TokenPrimary,
                     out primarySystemToken))
-                return (false, Marshal.GetLastWin32Error());
+                return (false, Marshal.GetLastWin32Error(), 0);
 
             var targetSession = (uint)sessionId;
             if (!SetTokenInformation(primarySystemToken, TokenSessionIdClass, ref targetSession, sizeof(uint)))
-                return (false, Marshal.GetLastWin32Error());
+                return (false, Marshal.GetLastWin32Error(), 0);
 
-            CreateEnvironmentBlock(out envBlock, primarySystemToken, false);
+            // Build Unicode environment block from SYSTEM defaults + explicit DOTNET_BUNDLE_EXTRACT_BASE_DIR / TEMP / TMP
+            // so single-file WPF native extraction never fails when systemprofile\AppData\Local\Temp is missing.
+            Dictionary<string, string> envMap;
+            if (CreateEnvironmentBlock(out rawEnvBlock, primarySystemToken, false) && rawEnvBlock != IntPtr.Zero)
+            {
+                envMap = FileSystemLockGuard.ParseUnicodeEnvironmentBlock(rawEnvBlock);
+            }
+            else
+            {
+                envMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (System.Collections.DictionaryEntry de in Environment.GetEnvironmentVariables())
+                {
+                    if (de.Key is string k && de.Value is string v)
+                        envMap[k] = v;
+                }
+            }
+
+            envMap["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = runtimeExtractDir;
+            envMap["TEMP"] = runtimeExtractDir;
+            envMap["TMP"] = runtimeExtractDir;
+
+            var envBytes = FileSystemLockGuard.BuildUnicodeEnvironmentBlock(envMap);
+            customEnvPtr = Marshal.AllocHGlobal(envBytes.Length);
+            Marshal.Copy(envBytes, 0, customEnvPtr, envBytes.Length);
 
             ProcessHardening.TryCreateProtectedSecurityDescriptor(out pSd);
             var procAttr = new SecurityAttributes
@@ -310,24 +338,26 @@ public static class WtsNative
                 ref procAttr,
                 ref threadAttr,
                 false,
-                NormalPriorityClass | (envBlock != IntPtr.Zero ? CreateUnicodeEnvironment : 0),
-                envBlock,
+                NormalPriorityClass | CreateUnicodeEnvironment,
+                customEnvPtr,
                 workDir,
                 ref si,
                 out var pi);
 
             var err = ok ? 0 : Marshal.GetLastWin32Error();
+            var pid = ok ? pi.dwProcessId : 0;
             if (ok)
             {
                 if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
                 if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
             }
-            return (ok, err);
+            return (ok, err, pid);
         }
         finally
         {
             ProcessHardening.FreeSecurityDescriptor(pSd);
-            if (envBlock != IntPtr.Zero) DestroyEnvironmentBlock(envBlock);
+            if (customEnvPtr != IntPtr.Zero) Marshal.FreeHGlobal(customEnvPtr);
+            if (rawEnvBlock != IntPtr.Zero) DestroyEnvironmentBlock(rawEnvBlock);
             if (primarySystemToken != IntPtr.Zero) CloseHandle(primarySystemToken);
             if (selfToken != IntPtr.Zero) CloseHandle(selfToken);
         }

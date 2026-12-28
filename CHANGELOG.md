@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.3.1] - 2026-12-28
+
+### Fixed
+- **Critical Fix — Single-File `SYSTEM` Agent Startup (`0x8000809F` Extraction Failure):**
+  - Fixed a regression in `v1.3.0` where single-file `ADGateKeeper.Agent.exe` failed to launch under `NT AUTHORITY\SYSTEM` on machines where `C:\Windows\System32\config\systemprofile\AppData\Local\Temp` does not exist (`DOTNET_BUNDLE_EXTRACT_BASE_DIR` unset).
+  - `WtsNative.LaunchProtectedSystemAgentInSession` now pre-creates `C:\ProgramData\ADGateKeeper\Agent\.runtime` (owned by `SYSTEM`) and injects `DOTNET_BUNDLE_EXTRACT_BASE_DIR`, `TEMP`, and `TMP` directly into the `CreateProcessAsUser` Unicode environment block so the single-file WPF Agent always starts cleanly on boot and user logon while keeping extracted native DLLs locked inside `SYSTEM`-only storage.
+- **Fast Non-Blocking Boot Service Startup (`WatchdogWorker`):**
+  - Yielded immediately at the start of `WatchdogWorker.ExecuteAsync` so Windows SCM receives `SERVICE_RUNNING` in `< 50ms` at boot, moved recursive `icacls` NTFS ACL re-assertion onto a non-blocking background thread, and removed synchronous stdout/stderr pipe redirection in `FileSystemLockGuard.RunHidden` to prevent any subprocess pipe deadlocks.
+- **Watchdog Service File Logging:**
+  - Added persistent daily diagnostic logs (`C:\ProgramData\ADGateKeeper\Agent\Logs\watchdog-YYYY-MM-DD.log`) recording service startup, file locks, and Agent session launch PIDs/errors.
+
+---
+
 ## [1.3.0] - 2026-12-28
 
 ### Security & Anti-Tamper Filesystem Fortress

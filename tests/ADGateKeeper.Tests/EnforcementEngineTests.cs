@@ -736,7 +736,7 @@ public class EnforcementEngineTests
     [Fact]
     public void ProcessHardening_HasProtectedSystemAdminSddlAndValidVersion()
     {
-        Assert.Equal("1.3.0", ProductVersion.Current);
+        Assert.Equal("1.3.1", ProductVersion.Current);
         Assert.Equal("D:P(A;;GA;;;SY)(A;;0x101400;;;BA)", ProcessHardening.ProtectedSystemAdminSddl);
         Assert.Contains(";;;SY)", ProcessHardening.HardenedServiceSddl);
         Assert.Contains("CCLCSWLOCRRC;;;BA)", ProcessHardening.HardenedServiceSddl);
@@ -845,6 +845,42 @@ public class EnforcementEngineTests
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
             if (Directory.Exists(movedDir)) Directory.Delete(movedDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void UnicodeEnvironmentBlock_RoundTripsSortedAndInjectsDotnetExtractDir()
+    {
+        var input = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["TEMP"] = @"C:\ProgramData\ADGateKeeper\Agent\.runtime",
+            ["SystemRoot"] = @"C:\Windows",
+            ["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = @"C:\ProgramData\ADGateKeeper\Agent\.runtime",
+            ["TMP"] = @"C:\ProgramData\ADGateKeeper\Agent\.runtime"
+        };
+
+        var bytes = FileSystemLockGuard.BuildUnicodeEnvironmentBlock(input);
+        Assert.True(bytes.Length >= 4);
+        // Must end with UTF-16LE double null terminator (\0\0)
+        Assert.Equal(0, bytes[^1]);
+        Assert.Equal(0, bytes[^2]);
+        Assert.Equal(0, bytes[^3]);
+        Assert.Equal(0, bytes[^4]);
+
+        var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal(bytes.Length);
+        try
+        {
+            System.Runtime.InteropServices.Marshal.Copy(bytes, 0, ptr, bytes.Length);
+            var parsed = FileSystemLockGuard.ParseUnicodeEnvironmentBlock(ptr);
+            Assert.Equal(4, parsed.Count);
+            Assert.Equal(@"C:\ProgramData\ADGateKeeper\Agent\.runtime", parsed["DOTNET_BUNDLE_EXTRACT_BASE_DIR"]);
+            Assert.Equal(@"C:\ProgramData\ADGateKeeper\Agent\.runtime", parsed["TEMP"]);
+            Assert.Equal(@"C:\ProgramData\ADGateKeeper\Agent\.runtime", parsed["TMP"]);
+            Assert.Equal(@"C:\Windows", parsed["SystemRoot"]);
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(ptr);
         }
     }
 

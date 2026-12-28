@@ -30,7 +30,7 @@
           </svg>
         </span>
         <span>ADGateKeeper</span>
-        <span class="brand-ver" id="navVersionBadge">v1.3.0</span>
+        <span class="brand-ver" id="navVersionBadge">v1.3.1</span>
       </a>
 
       <nav class="nav-links" aria-label="Main navigation">
@@ -74,7 +74,7 @@
       <div class="container">
         <a href="#changelog" class="hero-pill">
           <span class="dot"></span>
-          <span id="heroReleasePill">v1.3.0 Released — Filesystem Tamper Fortress, Single-File Agent &amp; Resizable Desktop UI</span>
+          <span id="heroReleasePill">v1.3.1 Released — Filesystem Tamper Fortress, Single-File Agent &amp; Resizable Desktop UI</span>
         </a>
 
         <h1>
@@ -365,7 +365,7 @@
             <thead>
               <tr>
                 <th>Capability</th>
-                <th class="col-adgk">ADGateKeeper v1.3.0</th>
+                <th class="col-adgk">ADGateKeeper v1.3.1</th>
                 <th>PowerShell Flag-File Scripts</th>
                 <th>Legacy Microsoft LimitLogin</th>
               </tr>
@@ -543,7 +543,7 @@ cd ADGateKeeper
               <div class="dl-head">
                 <div>
                   <div class="dl-title">ADGateKeeper Central Server</div>
-                  <div class="dl-meta" id="serverAssetMeta">ADGateKeeper-Server-Setup.exe · v1.3.0 · win-x64</div>
+                  <div class="dl-meta" id="serverAssetMeta">ADGateKeeper-Server-Setup.exe · v1.3.1 · win-x64</div>
                 </div>
                 <span class="badge badge-blue">Server</span>
               </div>
@@ -563,7 +563,7 @@ cd ADGateKeeper
               </ul>
             </div>
             <div class="dl-footer">
-              <a id="downloadServerBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.3.0/ADGateKeeper-Server-Setup.exe" class="btn btn-primary">
+              <a id="downloadServerBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.3.1/ADGateKeeper-Server-Setup.exe" class="btn btn-primary">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 Download Server Setup
               </a>
@@ -576,7 +576,7 @@ cd ADGateKeeper
               <div class="dl-head">
                 <div>
                   <div class="dl-title">ADGateKeeper Endpoint Agent</div>
-                  <div class="dl-meta" id="agentAssetMeta">ADGateKeeper-Agent-Setup.exe · v1.3.0 · win-x64</div>
+                  <div class="dl-meta" id="agentAssetMeta">ADGateKeeper-Agent-Setup.exe · v1.3.1 · win-x64</div>
                 </div>
                 <span class="badge badge-emerald">Workstations</span>
               </div>
@@ -596,7 +596,7 @@ cd ADGateKeeper
               </ul>
             </div>
             <div class="dl-footer">
-              <a id="downloadAgentBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.3.0/ADGateKeeper-Agent-Setup.exe" class="btn btn-emerald">
+              <a id="downloadAgentBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.3.1/ADGateKeeper-Agent-Setup.exe" class="btn btn-emerald">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 Download Agent Setup
               </a>
@@ -627,6 +627,19 @@ cd ADGateKeeper
             <div class="release-entry-head">
               <div>
                 <span class="badge badge-emerald" style="margin-right:8px;">Latest</span>
+                <strong style="font-size:18px;">v1.3.1 — Single-File SYSTEM Boot Fix &amp; Watchdog Diagnostics</strong>
+              </div>
+              <a href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/tag/v1.3.1" target="_blank" rel="noopener" class="dl-meta">2026-12-28 · Release Notes →</a>
+            </div>
+            <ul>
+              <li>Injected explicit <code>DOTNET_BUNDLE_EXTRACT_BASE_DIR</code>, <code>TEMP</code>, and <code>TMP</code> pointing to <code>C:\ProgramData\ADGateKeeper\Agent\.runtime</code> in <code>CreateProcessAsUser</code> so single-file <code>ADGateKeeper.Agent.exe</code> reliably extracts its WPF native libraries under <code>NT AUTHORITY\SYSTEM</code> even when Windows <code>systemprofile\AppData\Local\Temp</code> is missing.</li>
+              <li>Made <code>WatchdogWorker</code> yield immediately on Windows SCM startup and run recursive NTFS ACL hardening asynchronously without blocking boot or the 1s protection loop, plus added daily <code>watchdog-YYYY-MM-DD.log</code> diagnostics.</li>
+            </ul>
+          </article>
+
+          <article class="release-entry">
+            <div class="release-entry-head">
+              <div>
                 <strong style="font-size:18px;">v1.3.0 — Filesystem Tamper Fortress &amp; Resizable Desktop Windows</strong>
               </div>
               <a href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/tag/v1.3.0" target="_blank" rel="noopener" class="dl-meta">2026-12-28 · Release Notes →</a>

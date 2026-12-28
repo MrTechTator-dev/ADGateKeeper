@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 namespace ADGateKeeper.Shared.Security;
@@ -32,6 +33,15 @@ public sealed class FileSystemLockGuard : IDisposable
     private readonly Dictionary<string, FileStream> _fileLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, SafeFileHandle> _dirLocks = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
+
+    /// <summary>
+    /// Dedicated SYSTEM-owned directory used for .NET single-file native library extraction
+    /// (DOTNET_BUNDLE_EXTRACT_BASE_DIR) so SYSTEM-launched WPF Agents never fail when
+    /// systemprofile\AppData\Local\Temp is absent on fresh Windows 10/11 installations.
+    /// </summary>
+    public static string AgentRuntimeExtractDir => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "ADGateKeeper", "Agent", ".runtime");
 
     public int LockedFileCount
     {
@@ -215,6 +225,48 @@ public sealed class FileSystemLockGuard : IDisposable
         return rc == 0;
     }
 
+    /// <summary>
+    /// Parses a Win32 Unicode environment block (double-null-terminated UTF-16LE Key=Value pairs).
+    /// </summary>
+    public static Dictionary<string, string> ParseUnicodeEnvironmentBlock(IntPtr envBlock)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (envBlock == IntPtr.Zero) return map;
+
+        var offset = 0;
+        while (true)
+        {
+            var entry = Marshal.PtrToStringUni(envBlock + offset);
+            if (string.IsNullOrEmpty(entry)) break;
+
+            var eq = entry.IndexOf('=');
+            if (eq > 0)
+            {
+                map[entry[..eq]] = entry[(eq + 1)..];
+            }
+
+            offset += (entry.Length + 1) * sizeof(char);
+        }
+
+        return map;
+    }
+
+    /// <summary>
+    /// Builds a sorted Win32 Unicode environment block (UTF-16LE bytes, Key=Value\0...\0\0)
+    /// suitable for CreateProcessAsUser with CREATE_UNICODE_ENVIRONMENT.
+    /// </summary>
+    public static byte[] BuildUnicodeEnvironmentBlock(IDictionary<string, string> env)
+    {
+        var sb = new StringBuilder();
+        foreach (var kv in env.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(kv.Key)) continue;
+            sb.Append(kv.Key).Append('=').Append(kv.Value ?? string.Empty).Append('\0');
+        }
+        sb.Append('\0');
+        return Encoding.Unicode.GetBytes(sb.ToString());
+    }
+
     private static int RunHidden(string fileName, string arguments)
     {
         try
@@ -224,15 +276,11 @@ public sealed class FileSystemLockGuard : IDisposable
                 FileName = fileName,
                 Arguments = arguments,
                 UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
                 CreateNoWindow = true
             });
             if (p is null) return -1;
-            p.StandardOutput.ReadToEnd();
-            p.StandardError.ReadToEnd();
             p.WaitForExit(15000);
-            return p.ExitCode;
+            return p.HasExited ? p.ExitCode : -1;
         }
         catch
         {

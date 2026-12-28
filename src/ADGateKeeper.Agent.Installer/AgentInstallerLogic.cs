@@ -74,6 +74,7 @@ public static class AgentInstallerLogic
         };
         cfg.Save(AgentConfig.DefaultConfigPath);
         Directory.CreateDirectory(cfg.LogDirectory);
+        Directory.CreateDirectory(ADGateKeeper.Shared.Security.FileSystemLockGuard.AgentRuntimeExtractDir);
 
         await SetupEngine.CreateStartMenuShortcutAsync(
             StartMenuFolder,
