@@ -30,7 +30,7 @@
           </svg>
         </span>
         <span>ADGateKeeper</span>
-        <span class="brand-ver" id="navVersionBadge">v1.3.2</span>
+        <span class="brand-ver" id="navVersionBadge">v1.4.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Main navigation">
@@ -74,7 +74,7 @@
       <div class="container">
         <a href="#changelog" class="hero-pill">
           <span class="dot"></span>
-          <span id="heroReleasePill">v1.3.2 Released — Filesystem Tamper Fortress, Single-File Agent &amp; Resizable Desktop UI</span>
+          <span id="heroReleasePill">v1.4.0 Released — Native EDR-Clean Installers, MrTechTator-dev Publisher &amp; Code Signing</span>
         </a>
 
         <h1>
@@ -365,7 +365,7 @@
             <thead>
               <tr>
                 <th>Capability</th>
-                <th class="col-adgk">ADGateKeeper v1.3.2</th>
+                <th class="col-adgk">ADGateKeeper v1.4.0</th>
                 <th>PowerShell Flag-File Scripts</th>
                 <th>Legacy Microsoft LimitLogin</th>
               </tr>
@@ -543,7 +543,7 @@ cd ADGateKeeper
               <div class="dl-head">
                 <div>
                   <div class="dl-title">ADGateKeeper Central Server</div>
-                  <div class="dl-meta" id="serverAssetMeta">ADGateKeeper-Server-Setup.exe · v1.3.2 · win-x64</div>
+                  <div class="dl-meta" id="serverAssetMeta">ADGateKeeper-Server-Setup.exe · v1.4.0 · win-x64</div>
                 </div>
                 <span class="badge badge-blue">Server</span>
               </div>
@@ -563,7 +563,7 @@ cd ADGateKeeper
               </ul>
             </div>
             <div class="dl-footer">
-              <a id="downloadServerBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.3.2/ADGateKeeper-Server-Setup.exe" class="btn btn-primary">
+              <a id="downloadServerBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.4.0/ADGateKeeper-Server-Setup.exe" class="btn btn-primary">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 Download Server Setup
               </a>
@@ -576,7 +576,7 @@ cd ADGateKeeper
               <div class="dl-head">
                 <div>
                   <div class="dl-title">ADGateKeeper Endpoint Agent</div>
-                  <div class="dl-meta" id="agentAssetMeta">ADGateKeeper-Agent-Setup.exe · v1.3.2 · win-x64</div>
+                  <div class="dl-meta" id="agentAssetMeta">ADGateKeeper-Agent-Setup.exe · v1.4.0 · win-x64</div>
                 </div>
                 <span class="badge badge-emerald">Workstations</span>
               </div>
@@ -596,7 +596,7 @@ cd ADGateKeeper
               </ul>
             </div>
             <div class="dl-footer">
-              <a id="downloadAgentBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.3.2/ADGateKeeper-Agent-Setup.exe" class="btn btn-emerald">
+              <a id="downloadAgentBtn" href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/download/v1.4.0/ADGateKeeper-Agent-Setup.exe" class="btn btn-emerald">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 Download Agent Setup
               </a>
@@ -627,6 +627,19 @@ cd ADGateKeeper
             <div class="release-entry-head">
               <div>
                 <span class="badge badge-emerald" style="margin-right:8px;">Latest</span>
+                <strong style="font-size:18px;">v1.4.0 — Native EDR-Clean Installers &amp; MrTechTator-dev Publisher / Code Signing</strong>
+              </div>
+              <a href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/tag/v1.4.0" target="_blank" rel="noopener" class="dl-meta">2026-12-28 · Release Notes →</a>
+            </div>
+            <ul>
+              <li>Renovated both installers and the Watchdog Service to use <strong>100% native .NET &amp; Win32 APIs</strong> (COM <code>IShellLinkW</code> shortcuts, native <code>DirectorySecurity</code> permissions, pure managed <code>FileStream</code> locks, zero external script/task subprocesses) for full compatibility with enterprise endpoint protection suites.</li>
+              <li>Embedded <strong><code>MrTechTator-dev</code></strong> publisher metadata across all assemblies, installers, and Windows Apps &amp; Features entries, and added a complete Authenticode signing workflow (<code>scripts/Sign-Release.ps1</code>, <code>build.ps1 -SignCertPath</code>, GitHub Actions signing secrets, and GPO trust guide).</li>
+            </ul>
+          </article>
+
+          <article class="release-entry">
+            <div class="release-entry-head">
+              <div>
                 <strong style="font-size:18px;">v1.3.2 — Automatic SYSTEM Service Unlock on Upgrades &amp; Uninstalls</strong>
               </div>
               <a href="https://github.com/MrTechTator-dev/ADGateKeeper/releases/tag/v1.3.2" target="_blank" rel="noopener" class="dl-meta">2026-12-28 · Release Notes →</a>

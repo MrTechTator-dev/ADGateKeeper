@@ -58,7 +58,9 @@
 | `src/ADGateKeeper.Agent.Installer` | Standalone GUI & Silent CLI Installer (`ADGateKeeper-Agent-Setup.exe`) |
 | `tests/ADGateKeeper.Tests` | Automated xUnit integration tests (concurrency races, policy hierarchy, stale reaping, network disconnect detection, RBAC, API key reveal, auth) |
 | `scripts/Deploy-Agent-GPO.ps1` | Active Directory GPO Startup deployment script |
+| `scripts/Sign-Release.ps1` | Authenticode code-signing helper for Publisher `MrTechTator-dev` (self-signed GPO or commercial CA) |
 | `docs/GPO-Deployment.md` | Enterprise Active Directory / GPO / SCCM rollout guide |
+| `docs/Code-Signing.md` | Enterprise Authenticode signing & Active Directory GPO Trusted Publishers guide |
 | `docs/assets/` | Vector hero banner (`banner.svg`) and architecture diagram (`architecture.svg`) |
 | `site/` | Official GitHub Pages website & interactive multi-PC login simulator |
 
@@ -70,7 +72,8 @@
 - **Flexible Concurrent Session Limits**: Set global defaults (e.g., 1 session) or custom limits (e.g., 2, 3, or unlimited/exempt) per **Machine**, **User**, or **AD Security Group**.
 - **Real-Time Network Disconnect & Crash Recovery**: Detects unplugged cables / lost network connectivity (marking endpoints `Network Disconnected` and Watchdog `Unreachable` with accurate UTC `Last Seen` times) and automatically releases stale sessions after the configured timeout.
 - **Real Windows Session Integration**: Hooks `SessionLock`, `SessionUnlock`, `RemoteDisconnect`, `SessionLogoff`, and machine shutdown (`OnShutdown`) to free slots immediately upon sign-out.
-- **Multi-Layer Anti-Tamper `SYSTEM` & Filesystem Fortress**: `ADGateKeeperAgentService` runs from Windows boot with `CanStop = false` (`SERVICE_ACCEPT_STOP` disabled), a `SYSTEM`-only Service DACL (`sc.exe sdset`), a protected Process DACL (`D:P(A;;GA;;;SY)(A;;0x101400;;;BA)`) denying `PROCESS_TERMINATE`, 1-second SCM `failureflag 1` auto-recovery, a **mutual Watchdog** (`AgentService` ↔ `SYSTEM` `Agent`), and a `SYSTEM` Guardian Scheduled Task (`\ADGateKeeper\WatchdogGuardian`). Both endpoint binaries ship as **single-file self-contained EXEs** (zero loose `.dll` files to delete), guarded by **kernel-level NTFS anti-delete/anti-rename file & directory handle locks** (`FileShare.Read` only) and **`SYSTEM`-only NTFS directory ACLs** on both `Program Files\ADGateKeeper\Agent` and `ProgramData\ADGateKeeper\Agent`. Only the elevated Setup/Uninstaller can cleanly unlock and stop the service via the authenticated local Admin Named Pipe.
+- **Enterprise `SYSTEM` Protection & Single-File Binary Locking**: `ADGateKeeperAgentService` runs from Windows boot with `CanStop = false` (`SERVICE_ACCEPT_STOP` disabled), a protected Service & Process DACL blocking standard users (`Access Denied` in Task Manager, `taskkill`, and `services.msc`), 1-second SCM `failureflag 1` auto-recovery, and a **mutual `SYSTEM` Watchdog** (`AgentService` ↔ `Agent`). Both endpoint binaries ship as **single-file self-contained EXEs** (zero loose `.dll` files to delete), guarded by pure managed `.NET` `FileShare.Read` active file locks and native `.NET` read-only NTFS permissions for standard users — with **zero** external scripting subprocesses in the installers for full enterprise antivirus / EDR compatibility.
+- **Publisher Identity & Authenticode Code Signing (`MrTechTator-dev`)**: Embedded PE publisher metadata and Windows Apps & Features registration (`MrTechTator-dev`) across all binaries, plus built-in Authenticode signing support via `scripts/Sign-Release.ps1`, `build.ps1 -SignCertPath`, and GitHub Actions (`docs/Code-Signing.md`).
 - **Custom Organization Branding & Logo**: Customize the organization name and logo (choose from 6 built-in presets or upload any company `PNG`/`JPG`/`SVG`/`WebP` logo) in **Keys & Security** — automatically synced live to the Web Login page, Command Center, Favicon, Server Tray Widget, and every Windows Endpoint Agent (`StatusWindow` & `BlockWindow`).
 - **Kiosk Block-Screen Lockdown**: When a user's login is blocked under `Enforce` mode, ADGateKeeper installs a low-level keyboard hook (`WH_KEYBOARD_LL`) blocking `Win`, Start Menu, `Win+Tab` / `Win+Ctrl+Arrows/D` (virtual desktop switching/creation), `Alt+Tab`, `Alt+Esc`, `Ctrl+Shift+Esc`, `Ctrl+Esc`, and `Alt+F4`; covers all monitors with opaque topmost overlays; hides/disables taskbars; and neutralizes `Ctrl+Alt+Del` Task Manager/Lock via user-scoped Windows policy (`HKU\<SID>\...\Policies\System`) with automatic restoration on unblock, logoff, or crash recovery. *(Windows reserves the kernel `Ctrl+Alt+Del` SAS interrupt itself, so removing Task Manager and Lock from the SAS screen while continuing the forced `WTSLogoffSession` countdown prevents bypass without requiring a kernel driver.)*
 - **Hierarchical Policy Engine**:
@@ -107,7 +110,7 @@ This runs all xUnit tests, publishes the Server, Server Tray Monitor, Endpoint A
 - `dist\ADGateKeeper-Server-Setup.exe`
 - `dist\ADGateKeeper-Agent-Setup.exe`
 
-*(Pushing a Git tag such as `v1.3.0` triggers `.github/workflows/release.yml` to automatically build, test, and attach both standalone installers to a GitHub Release. See [CHANGELOG.md](CHANGELOG.md) for full release history.)*
+*(Pushing a Git tag such as `v1.4.0` triggers `.github/workflows/release.yml` to automatically build, test, optionally Authenticode-sign, and attach both standalone installers to a GitHub Release. See [CHANGELOG.md](CHANGELOG.md) and [docs/Code-Signing.md](docs/Code-Signing.md).)*
 
 ---
 

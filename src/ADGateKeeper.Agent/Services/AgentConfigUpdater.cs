@@ -122,11 +122,25 @@ public static class AgentConfigUpdater
         // Fallback for standalone mode, custom --config paths, or legacy pre-v1.3 Watchdog versions
         updated.Save(targetPath);
 
-        // Re-apply NTFS ACL hardening
+        // Apply native .NET NTFS ACL hardening (SYSTEM + Administrators Full, Users Read-Only; zero external subprocesses)
         try
         {
-            await RunHiddenAsync("icacls.exe",
-                $"\"{targetPath}\" /inheritance:r /grant:r \"*S-1-5-18:(F)\" \"*S-1-5-32-544:(F)\" \"*S-1-5-32-545:(R)\"");
+            var fi = new FileInfo(targetPath);
+            var sec = fi.GetAccessControl();
+            sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            sec.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                System.Security.AccessControl.FileSystemRights.FullControl,
+                System.Security.AccessControl.AccessControlType.Allow));
+            sec.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+                System.Security.AccessControl.FileSystemRights.FullControl,
+                System.Security.AccessControl.AccessControlType.Allow));
+            sec.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
+                System.Security.AccessControl.FileSystemRights.ReadAndExecute,
+                System.Security.AccessControl.AccessControlType.Allow));
+            fi.SetAccessControl(sec);
         }
         catch { }
 
@@ -134,47 +148,12 @@ public static class AgentConfigUpdater
         try
         {
             var (pipeOk, _) = await ProcessHardening.SendWatchdogAdminCommandAsync("RELOAD_CONFIG", timeoutMs: 3000);
-            if (pipeOk)
-            {
-                serviceNote = " Watchdog Service hot-reloaded new settings and active Agent notified.";
-            }
-            else
-            {
-                var qCode = await RunHiddenAsync("sc.exe", "query \"ADGateKeeperAgentService\"");
-                if (qCode == 0)
-                {
-                    await RunHiddenAsync("powershell.exe",
-                        "-NoProfile -NonInteractive -Command \"Restart-Service -Name 'ADGateKeeperAgentService' -Force -ErrorAction SilentlyContinue\"");
-                    serviceNote = " Watchdog Service restarted and active Agent notified.";
-                }
-                else
-                {
-                    serviceNote = " Active Agent notified to hot-reload.";
-                }
-            }
+            serviceNote = pipeOk
+                ? " Watchdog Service hot-reloaded new settings and active Agent notified."
+                : " Active Agent notified to hot-reload.";
         }
         catch { }
 
         return (true, $"Configuration saved to {targetPath}.{serviceNote}");
-    }
-
-    private static async Task<int> RunHiddenAsync(string fileName, string args)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = fileName,
-            Arguments = args,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        using var p = Process.Start(psi);
-        if (p is null) return -1;
-        var o = p.StandardOutput.ReadToEndAsync();
-        var e = p.StandardError.ReadToEndAsync();
-        await Task.WhenAll(o, e);
-        await p.WaitForExitAsync();
-        return p.ExitCode;
     }
 }

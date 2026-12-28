@@ -28,7 +28,8 @@
                         </Border>
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="ADGateKeeper" FontSize="15" FontWeight="Bold"/>
-                            <TextBlock Text="Server Setup v1.3" FontSize="11" Foreground="#94A3B8"/>
+                            <TextBlock Text="Server Setup v1.4" FontSize="11" Foreground="#94A3B8"/>
+                            <TextBlock Text="by MrTechTator-dev" FontSize="10" Foreground="#64748B"/>
                         </StackPanel>
                     </StackPanel>
 

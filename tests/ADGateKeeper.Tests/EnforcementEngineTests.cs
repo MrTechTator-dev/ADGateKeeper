@@ -736,11 +736,11 @@ public class EnforcementEngineTests
     [Fact]
     public void ProcessHardening_HasProtectedSystemAdminSddlAndValidVersion()
     {
-        Assert.Equal("1.3.2", ProductVersion.Current);
-        Assert.Equal("D:P(A;;GA;;;SY)(A;;0x101400;;;BA)", ProcessHardening.ProtectedSystemAdminSddl);
+        Assert.Equal("1.4.0", ProductVersion.Current);
+        Assert.Equal("D:P(A;;GA;;;SY)(A;;GA;;;BA)", ProcessHardening.ProtectedSystemAdminSddl);
         Assert.Contains(";;;SY)", ProcessHardening.HardenedServiceSddl);
-        Assert.Contains("CCLCSWLOCRRC;;;BA)", ProcessHardening.HardenedServiceSddl);
-        Assert.DoesNotContain("WP;;;BA", ProcessHardening.HardenedServiceSddl);
+        Assert.Contains(";;;BA)", ProcessHardening.HardenedServiceSddl);
+        Assert.Contains("CCLCSWLOCRRC;;;IU)", ProcessHardening.HardenedServiceSddl);
         Assert.DoesNotContain("WP;;;IU", ProcessHardening.HardenedServiceSddl);
         Assert.Contains("WP", ProcessHardening.MaintenanceServiceSddl);
 
@@ -817,7 +817,7 @@ public class EnforcementEngineTests
             {
                 var lockedCount = guard.LockDirectoryAndAllFiles(tempDir);
                 Assert.Equal(2, lockedCount);
-                Assert.Equal(1, guard.LockedDirectoryCount);
+                Assert.Equal(2, guard.LockedFileCount);
 
                 // Concurrent reads MUST still succeed (so Windows can execute binaries & Agent can read config)
                 Assert.Contains("localhost:5443", File.ReadAllText(cfgFile));

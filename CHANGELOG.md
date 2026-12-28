@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.4.0] - 2026-12-28
+
+### Installer Renovation & Endpoint Security Compatibility
+- **100% Native `.NET` / Win32 Installer Architecture (Zero External Scripting Subprocesses):**
+  - Eliminated all external `powershell.exe`, `schtasks.exe`, `takeown.exe`, and `icacls.exe` calls from both installers and the Watchdog Service, resolving endpoint security Behavior Detection false positives (`PDM:Exploit.Win32.Generic.nblk`) that previously terminated and rolled back installations.
+  - Replaced Start Menu shortcut creation with native Win32 COM (`IShellLinkW` / `IPersistFile`).
+  - Replaced external ACL commands with native `.NET` `DirectorySecurity` / `FileSecurity` (`SYSTEM` & `Administrators` Full Control, Standard Users Read & Execute only), while retaining single-file self-contained Agent/Watchdog binaries (zero loose DLLs), pure managed `.NET` `FileShare.Read` active file locks, non-stoppable `CanStop = false` service lifetime, 1-second SCM auto-recovery (`failureflag 1`), mutual `SYSTEM` Watchdog, and standard-user Process/Service DACL immunity.
+  - Clean in-place upgrades and uninstalls now complete reliably with full **Installation Complete!** confirmation screens.
+
+### Added — Publisher Identity & Authenticode Signing (`MrTechTator-dev`)
+- **Publisher Metadata Everywhere:** Updated `Directory.Build.props` (`Company`, `Authors`, `Copyright`, `RepositoryUrl`), installer UI branding, and Windows Apps & Features registration (`Publisher` = `MrTechTator-dev`, `URLInfoAbout`) across all 9 projects.
+- **Turnkey Authenticode Code-Signing Pipeline:** Added `scripts/Sign-Release.ps1` (supports generating a 5-year SHA-256 `CN=MrTechTator-dev` enterprise certificate + `.cer` for Active Directory GPO trust or signing with any commercial `.pfx`), optional `-SignCertPath` / `-SignThumbprint` flags in `build.ps1`, optional `CODESIGN_PFX_BASE64` / `CODESIGN_PFX_PASSWORD` signing in `.github/workflows/release.yml`, `.gitignore` protection for `*.pfx`/`*.p12`/`certs/`, and `docs/Code-Signing.md`.
+
+---
+
 ## [1.3.2] - 2026-12-28
 
 ### Fixed

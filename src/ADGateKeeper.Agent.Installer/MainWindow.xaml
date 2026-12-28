@@ -28,7 +28,8 @@
                         </Border>
                         <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="ADGateKeeper" FontSize="15" FontWeight="Bold"/>
-                            <TextBlock Text="Agent Setup v1.3" FontSize="11" Foreground="#94A3B8"/>
+                            <TextBlock Text="Agent Setup v1.4" FontSize="11" Foreground="#94A3B8"/>
+                            <TextBlock Text="by MrTechTator-dev" FontSize="10" Foreground="#64748B"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -49,8 +50,8 @@
 
                 <Border Grid.Row="1" Margin="0,16,0,0" Background="#151E31" BorderBrush="#25334D" BorderThickness="1" CornerRadius="8" Padding="12">
                     <StackPanel>
-                        <TextBlock Text="TAMPER-PROOF FORTRESS" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
-                        <TextBlock Text="Single-file SYSTEM binaries, kernel anti-delete folder locks, non-stoppable service, and Guardian auto-revival."
+                        <TextBlock Text="ENTERPRISE PROTECTION" FontSize="10" FontWeight="Bold" Foreground="#34D399"/>
+                        <TextBlock Text="Single-file SYSTEM binaries, kernel file locks, non-stoppable service, and kiosk block-screen lockdown."
                                    TextWrapping="Wrap" FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
@@ -99,7 +100,7 @@
 
                     <CheckBox x:Name="ChkWatchdog" Content="Run on system boot as protected SYSTEM Watchdog Service (non-terminatable)" IsChecked="True" Foreground="#E2E8F0" Margin="0,0,0,10"/>
                     <CheckBox x:Name="ChkStartup" Content="Fallback user-mode startup entry (HKLM\...\Run — only used if Watchdog Service is unchecked)" IsChecked="False" Foreground="#94A3B8" Margin="0,0,0,10"/>
-                    <CheckBox x:Name="ChkAcl" Content="Lock down installation &amp; config folders (SYSTEM-only NTFS ACLs + kernel file locks)" IsChecked="True" Foreground="#E2E8F0" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="ChkAcl" Content="Lock down installation &amp; config folders (Read-Only for standard users + active file locks)" IsChecked="True" Foreground="#E2E8F0" Margin="0,0,0,10"/>
                     <CheckBox x:Name="ChkStartNow" Content="Activate protection immediately upon completion" IsChecked="True" Foreground="#E2E8F0"/>
                 </StackPanel>
             </ScrollViewer>

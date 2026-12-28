@@ -85,7 +85,7 @@
       <!-- Version / Status Eyebrow Pill -->
       <rect x="0" y="0" width="298" height="26" rx="13" fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-opacity="0.4" stroke-width="1"/>
       <circle cx="15" cy="13" r="4" fill="#34d399"/>
-      <text x="27" y="17" fill="#a7f3d0" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="11.5" font-weight="600">v1.3.2 · ENTERPRISE WINDOWS SECURITY</text>
+      <text x="27" y="17" fill="#a7f3d0" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="11.5" font-weight="600">v1.4.0 · ENTERPRISE WINDOWS SECURITY</text>
 
       <!-- Main Wordmark -->
       <text x="0" y="80" fill="#f8fafc" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="52" font-weight="800" letter-spacing="-1.2">AD<tspan fill="url(#titleAccent)">GateKeeper</tspan></text>

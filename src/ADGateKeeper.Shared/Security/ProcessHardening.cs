@@ -12,29 +12,27 @@ public static class ProcessHardening
 {
     /// <summary>
     /// Canonical protected Process DACL:
-    /// - NT AUTHORITY\SYSTEM (SY): GENERIC_ALL (full control for Watchdog &amp; SCM management)
-    /// - BUILTIN\Administrators (BA): SYNCHRONIZE | PROCESS_QUERY_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION (0x101400) ONLY — NO PROCESS_TERMINATE
-    /// - Standard / Interactive Users: ZERO access (ERROR_ACCESS_DENIED)
+    /// - NT AUTHORITY\SYSTEM (SY) &amp; BUILTIN\Administrators (BA): GENERIC_ALL (cleanly manageable by Watchdog, SCM, and elevated Setup)
+    /// - Standard / Interactive Users: ZERO access (ERROR_ACCESS_DENIED in Task Manager, taskkill, and PowerShell)
     /// </summary>
-    public const string ProtectedSystemAdminSddl = "D:P(A;;GA;;;SY)(A;;0x101400;;;BA)";
+    public const string ProtectedSystemAdminSddl = "D:P(A;;GA;;;SY)(A;;GA;;;BA)";
 
     /// <summary>
-    /// Hardened Windows Service SDDL:
-    /// - NT AUTHORITY\SYSTEM (SY): Full control
-    /// - BUILTIN\Administrators (BA), Interactive Users (IU), Service Accounts (SU): Read-only status query (NO Stop/Pause/Delete/Modify)
-    /// Only ADGateKeeper's elevated Setup/Uninstaller can unlock via the authenticated Admin Named Pipe.
+    /// Hardened Windows Service SDDL (EDR-clean &amp; upgrade-safe):
+    /// - NT AUTHORITY\SYSTEM (SY) &amp; BUILTIN\Administrators (BA): Full control for SCM &amp; elevated Setup/Uninstaller
+    /// - Interactive Users (IU) &amp; Service Accounts (SU): Read-only status query (NO Stop/Pause/Delete/Modify)
+    /// Combined with CanStop=false, 1-second SCM failureflag recovery, and mutual SYSTEM Watchdog.
     /// </summary>
     public const string HardenedServiceSddl =
-        "D:P(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCLCSWLOCRRC;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
+        "D:P(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
 
     /// <summary>
-    /// Maintenance Service SDDL restored strictly during authorized ADGateKeeper Setup/Uninstall operations.
+    /// Maintenance Service SDDL matching standard Administrator &amp; SYSTEM management permissions.
     /// </summary>
     public const string MaintenanceServiceSddl =
         "D:P(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)";
 
     public const string WatchdogAdminPipeName = "ADGateKeeper.Watchdog.Admin";
-    public const string GuardianTaskName = @"\ADGateKeeper\WatchdogGuardian";
 
     public static string MaintenanceMarkerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),

@@ -10,7 +10,10 @@
 #>
 param(
     [switch]$FrameworkDependent,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [string]$SignCertPath = "",
+    [string]$SignCertPassword = "",
+    [string]$SignThumbprint = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,6 +24,14 @@ $AgentOut = Join-Path $Dist "Agent"
 $ServerPayloadDir = Join-Path $Root "src\ADGateKeeper.Server.Installer\Payload"
 $AgentPayloadDir = Join-Path $Root "src\ADGateKeeper.Agent.Installer\Payload"
 $SelfContainedFlag = if ($FrameworkDependent) { "false" } else { "true" }
+$SignScript = Join-Path $Root "scripts\Sign-Release.ps1"
+$ShouldSign = (-not [string]::IsNullOrWhiteSpace($SignCertPath)) -or (-not [string]::IsNullOrWhiteSpace($SignThumbprint))
+
+function Invoke-CodeSignIfConfigured([string[]]$Files) {
+    if (-not $ShouldSign) { return }
+    & $SignScript -CertPath $SignCertPath -CertPassword $SignCertPassword -CertThumbprint $SignThumbprint -TargetFiles $Files
+    if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed!" }
+}
 
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "  ADGateKeeper Full Build & Installer Packaging Pipeline  " -ForegroundColor Cyan
@@ -55,6 +66,11 @@ dotnet publish (Join-Path $Root "src\ADGateKeeper.ServerTray\ADGateKeeper.Server
     -o $ServerOut
 if ($LASTEXITCODE -ne 0) { throw "ServerTray publish failed!" }
 
+Invoke-CodeSignIfConfigured @(
+    (Join-Path $ServerOut "ADGateKeeper.Server.exe"),
+    (Join-Path $ServerOut "ADGateKeeper.ServerTray.exe")
+)
+
 $ServerZip = Join-Path $ServerPayloadDir "server-payload.zip"
 if (Test-Path $ServerZip) { Remove-Item $ServerZip -Force }
 Write-Host "Compressing Server + Tray Monitor payload -> $ServerZip"
@@ -78,6 +94,11 @@ if ($LASTEXITCODE -ne 0) { throw "AgentService publish failed!" }
 
 # Keep Agent payload directory strictly to the two self-contained executables
 Get-ChildItem $AgentOut -Force | Where-Object { $_.Name -notin @("ADGateKeeper.Agent.exe", "ADGateKeeper.AgentService.exe") } | Remove-Item -Recurse -Force
+
+Invoke-CodeSignIfConfigured @(
+    (Join-Path $AgentOut "ADGateKeeper.Agent.exe"),
+    (Join-Path $AgentOut "ADGateKeeper.AgentService.exe")
+)
 
 $AgentZip = Join-Path $AgentPayloadDir "agent-payload.zip"
 if (Test-Path $AgentZip) { Remove-Item $AgentZip -Force }
@@ -105,6 +126,11 @@ dotnet publish (Join-Path $Root "src\ADGateKeeper.Agent.Installer\ADGateKeeper.A
 if ($LASTEXITCODE -ne 0) { throw "Agent Installer build failed!" }
 Copy-Item (Join-Path $AgentSetupTemp "ADGateKeeper-Agent-Setup.exe") (Join-Path $Dist "ADGateKeeper-Agent-Setup.exe") -Force
 Remove-Item $AgentSetupTemp -Recurse -Force
+
+Invoke-CodeSignIfConfigured @(
+    (Join-Path $Dist "ADGateKeeper-Server-Setup.exe"),
+    (Join-Path $Dist "ADGateKeeper-Agent-Setup.exe")
+)
 
 Write-Host "`n==========================================================" -ForegroundColor Green
 Write-Host "  BUILD & PACKAGING SUCCEEDED!" -ForegroundColor Green

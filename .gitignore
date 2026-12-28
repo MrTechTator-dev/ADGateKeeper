@@ -17,11 +17,15 @@ TestResults/
 dist/
 **/Payload/*.zip
 
-# Local SQLite databases, logs & runtime secrets
+# Local SQLite databases, logs, private signing keys & runtime secrets
 *.db
 *.db-wal
 *.db-shm
 *.log
+*.pfx
+*.p12
+*.key
+certs/
 initial-setup-info.txt
 agent-config.json
 appsettings.production.json

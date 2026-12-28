@@ -1,11 +1,13 @@
 <Project>
   <PropertyGroup>
-    <Version>1.3.2</Version>
-    <AssemblyVersion>1.3.2.0</AssemblyVersion>
-    <FileVersion>1.3.2.0</FileVersion>
-    <Company>ADGateKeeper</Company>
+    <Version>1.4.0</Version>
+    <AssemblyVersion>1.4.0.0</AssemblyVersion>
+    <FileVersion>1.4.0.0</FileVersion>
+    <Authors>MrTechTator-dev</Authors>
+    <Company>MrTechTator-dev</Company>
     <Product>ADGateKeeper</Product>
-    <Copyright>Copyright (c) 2026 ADGateKeeper</Copyright>
+    <Copyright>Copyright (c) 2026 MrTechTator-dev</Copyright>
+    <RepositoryUrl>https://github.com/MrTechTator-dev/ADGateKeeper</RepositoryUrl>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>

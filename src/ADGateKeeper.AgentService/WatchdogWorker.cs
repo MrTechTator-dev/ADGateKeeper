@@ -37,7 +37,6 @@ public sealed class WatchdogWorker : BackgroundService
     private readonly SemaphoreSlim _wakeSignal = new(0, 1);
     private readonly HashSet<int> _knownProtectedSessions = new();
     private volatile bool _maintenanceStopRequested;
-    private int _aclEnforcementInProgress;
 
     private static string AgentDataDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -83,8 +82,8 @@ public sealed class WatchdogWorker : BackgroundService
         try { Directory.CreateDirectory(FileSystemLockGuard.AgentRuntimeExtractDir); } catch { }
         var agentExePath = Path.Combine(AppContext.BaseDirectory, "ADGateKeeper.Agent.exe");
 
-        // Acquire fast kernel-level anti-delete/anti-rename locks immediately; apply recursive NTFS ACLs asynchronously
-        ApplyFileSystemTamperFortress(initial: true, enforceAcls: true);
+        // Acquire pure-.NET kernel-level anti-delete/anti-rename locks on binaries & config (zero subprocesses)
+        ApplyFileSystemLocks(initial: true);
 
         NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
         _logger.LogInformation("ADGateKeeper Watchdog Service v{Ver} started on {Machine}. Target Server: {Url}",
@@ -106,7 +105,7 @@ public sealed class WatchdogWorker : BackgroundService
         }
     }
 
-    private void ApplyFileSystemTamperFortress(bool initial, bool enforceAcls)
+    private void ApplyFileSystemLocks(bool initial)
     {
         if (_maintenanceStopRequested || File.Exists(ProcessHardening.MaintenanceMarkerPath))
             return;
@@ -117,29 +116,9 @@ public sealed class WatchdogWorker : BackgroundService
         if (initial)
         {
             _logger.LogInformation(
-                "Filesystem Tamper Fortress active: locked {Files} binary file(s) and {Dirs} directory handle(s) in {Dir} + config lock.",
-                lockedFiles, _installLockGuard.LockedDirectoryCount, AppContext.BaseDirectory);
-            WriteWatchdogLog("INFO", $"Locked {lockedFiles} binary file(s) and {_installLockGuard.LockedDirectoryCount} dir handle(s) in {AppContext.BaseDirectory}");
-        }
-
-        if (enforceAcls && ProcessHardening.IsRunningAsSystem() && Interlocked.CompareExchange(ref _aclEnforcementInProgress, 1, 0) == 0)
-        {
-            _ = Task.Run(() =>
-            {
-                try
-                {
-                    if (_maintenanceStopRequested || File.Exists(ProcessHardening.MaintenanceMarkerPath))
-                        return;
-                    FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AppContext.BaseDirectory);
-                    if (Directory.Exists(AgentDataDir))
-                        FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AgentDataDir);
-                }
-                catch { }
-                finally
-                {
-                    Interlocked.Exchange(ref _aclEnforcementInProgress, 0);
-                }
-            });
+                "Binary & config file lock guard active: locked {Files} binary file(s) in {Dir} + agent-config.json.",
+                lockedFiles, AppContext.BaseDirectory);
+            WriteWatchdogLog("INFO", $"Locked {lockedFiles} binary file(s) in {AppContext.BaseDirectory} + agent-config.json");
         }
     }
 
@@ -228,8 +207,6 @@ public sealed class WatchdogWorker : BackgroundService
                             try
                             {
                                 updated.Save(AgentConfig.DefaultConfigPath);
-                                if (ProcessHardening.IsRunningAsSystem() && Directory.Exists(AgentDataDir))
-                                    FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AgentDataDir);
                             }
                             finally
                             {
@@ -248,9 +225,9 @@ public sealed class WatchdogWorker : BackgroundService
                 else if (cmd.Equals("UNLOCK_AND_STOP", StringComparison.OrdinalIgnoreCase))
                 {
                     _logger.LogWarning("Received authorized UNLOCK_AND_STOP maintenance command via Admin Pipe.");
+                    WriteWatchdogLog("INFO", "Received authorized UNLOCK_AND_STOP maintenance command.");
                     _maintenanceStopRequested = true;
 
-                    // Write maintenance marker as SYSTEM before releasing ACLs so mutual watchdog & Guardian stand down
                     try
                     {
                         Directory.CreateDirectory(AgentDataDir);
@@ -258,18 +235,12 @@ public sealed class WatchdogWorker : BackgroundService
                     }
                     catch { }
 
-                    // Release all kernel file & directory handle locks so official Setup/Uninstall can cleanly update or delete
+                    // Release all kernel file handle locks so official Setup/Uninstall can cleanly update or delete
                     _installLockGuard.ReleaseAll();
                     _configLockGuard.ReleaseAll();
 
                     // Gracefully close SYSTEM-owned agent processes so their mutual binary locks release too
                     TerminateAllAgentProcessesForMaintenance();
-
-                    // Restore Admin control on service DACL & NTFS directories for Setup/Uninstaller
-                    RunHiddenSc($"sdset \"{ServiceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"");
-                    FileSystemLockGuard.RestoreMaintenanceDirectoryAcl(AppContext.BaseDirectory);
-                    if (Directory.Exists(AgentDataDir))
-                        FileSystemLockGuard.RestoreMaintenanceDirectoryAcl(AgentDataDir);
 
                     await writer.WriteLineAsync("OK:UNLOCKED");
                     await writer.FlushAsync();
@@ -352,15 +323,11 @@ public sealed class WatchdogWorker : BackgroundService
 
                     _knownProtectedSessions.RemoveWhere(id => !activeIds.Contains(id));
 
-                    // Refresh kernel file locks every 15s and re-assert SYSTEM-only NTFS ACLs + Auto startup every 60s asynchronously
+                    // Refresh pure-.NET file locks periodically
                     tick++;
                     if (tick % 15 == 0)
                     {
-                        ApplyFileSystemTamperFortress(initial: false, enforceAcls: tick % 60 == 0);
-                    }
-                    if (tick % 60 == 0)
-                    {
-                        _ = Task.Run(() => RunHiddenSc($"config \"{ServiceName}\" start= auto"));
+                        ApplyFileSystemLocks(initial: false);
                     }
                 }
             }
