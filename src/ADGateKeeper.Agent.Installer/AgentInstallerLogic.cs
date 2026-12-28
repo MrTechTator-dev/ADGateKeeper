@@ -32,15 +32,23 @@ public static class AgentInstallerLogic
     public static async Task InstallAsync(AgentInstallOptions opts, Action<int, string> reportProgress)
     {
         void Log(int pct, string msg) => reportProgress(pct, msg);
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ADGateKeeper", "Agent");
 
         Log(5, "Preparing ADGateKeeper Endpoint Agent installation...");
         await SetupEngine.RemoveWatchdogGuardianTaskAsync(m => Log(8, m));
-        await SetupEngine.PrepareProtectedServiceForMaintenanceAsync(ServiceName, m => Log(11, m));
+        await SetupEngine.PrepareProtectedServiceForMaintenanceAsync(ServiceName, m => Log(11, m), opts.InstallDir, dataDir);
         await SetupEngine.StopAndDeleteServiceAsync(ServiceName, m => Log(15, m));
         SetupEngine.KillProcesses("ADGateKeeper.Agent", m => Log(19, m));
         SetupEngine.KillProcesses("ADGateKeeper.AgentService", m => Log(22, m));
 
-        Log(28, $"Extracting agent binaries to {opts.InstallDir}...");
+        // Sweep away any legacy multi-file DLLs / localization folders from pre-v1.3 installs
+        if (Directory.Exists(opts.InstallDir))
+        {
+            Log(25, $"Cleaning legacy files in {opts.InstallDir} before installing single-file binaries...");
+            SetupEngine.CleanUnlockedFiles(opts.InstallDir, m => Log(27, m));
+        }
+
+        Log(30, $"Extracting hardened single-file agent binaries to {opts.InstallDir}...");
         await SetupEngine.ExtractEmbeddedPayloadAsync(
             Assembly.GetExecutingAssembly(),
             PayloadResourceName,
@@ -67,16 +75,27 @@ public static class AgentInstallerLogic
         cfg.Save(AgentConfig.DefaultConfigPath);
         Directory.CreateDirectory(cfg.LogDirectory);
 
-        if (opts.HardenConfigAcl)
-        {
-            await SetupEngine.LockDownConfigAclAsync(AgentConfig.DefaultConfigPath, m => Log(63, m));
-        }
+        await SetupEngine.CreateStartMenuShortcutAsync(
+            StartMenuFolder,
+            "ADGateKeeper Agent Status",
+            agentExe,
+            "--show-status",
+            "Open ADGateKeeper Endpoint Agent Status",
+            m => Log(60, m));
+
+        // Copy Uninstall.exe into installDir BEFORE applying SYSTEM-only directory ACLs and kernel file locks!
+        SetupEngine.CopySelfAsUninstallerAndRegister(
+            ProductKey,
+            "ADGateKeeper Endpoint Agent",
+            opts.InstallDir,
+            ProductVersion.Current,
+            m => Log(65, m));
 
         if (opts.InstallWatchdogService && File.Exists(serviceExe))
         {
             // Remove any legacy user-mode HKLM\...\Run startup entry so Windows does NOT spawn a normal-user-killable
             // copy of ADGateKeeper.Agent.exe; the boot-started SYSTEM Watchdog Service injects the protected SYSTEM Agent.
-            SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(72, m));
+            SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(70, m));
 
             SetupEngine.ClearMaintenanceMarker();
             await SetupEngine.InstallAndStartServiceAsync(
@@ -84,42 +103,36 @@ public static class AgentInstallerLogic
                 "ADGateKeeper Endpoint Watchdog Service",
                 "Tamper-resistant SYSTEM boot watchdog service for ADGateKeeper concurrent login enforcement.",
                 serviceExe,
-                m => Log(82, m),
+                m => Log(78, m),
                 tamperHardened: true);
 
-            await SetupEngine.InstallWatchdogGuardianTaskAsync(ServiceName, m => Log(87, m));
+            if (opts.HardenConfigAcl)
+            {
+                await SetupEngine.LockDownAgentDirectoriesAsync(opts.InstallDir, dataDir, m => Log(86, m));
+            }
+
+            await SetupEngine.InstallWatchdogGuardianTaskAsync(ServiceName, m => Log(92, m));
         }
         else if (opts.RegisterStartupApp)
         {
             SetupEngine.ClearMaintenanceMarker();
-            SetupEngine.SetAllUsersStartupApp(StartupValueName, $"\"{agentExe}\"", m => Log(72, m));
+            if (opts.HardenConfigAcl)
+                await SetupEngine.LockDownConfigAclAsync(AgentConfig.DefaultConfigPath, m => Log(72, m));
+            SetupEngine.SetAllUsersStartupApp(StartupValueName, $"\"{agentExe}\"", m => Log(80, m));
         }
         else
         {
             SetupEngine.ClearMaintenanceMarker();
-            SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(72, m));
+            if (opts.HardenConfigAcl)
+                await SetupEngine.LockDownConfigAclAsync(AgentConfig.DefaultConfigPath, m => Log(72, m));
+            SetupEngine.RemoveAllUsersStartupApp(StartupValueName, m => Log(80, m));
         }
-
-        await SetupEngine.CreateStartMenuShortcutAsync(
-            StartMenuFolder,
-            "ADGateKeeper Agent Status",
-            agentExe,
-            "--show-status",
-            "Open ADGateKeeper Endpoint Agent Status",
-            m => Log(90, m));
-
-        SetupEngine.CopySelfAsUninstallerAndRegister(
-            ProductKey,
-            "ADGateKeeper Endpoint Agent",
-            opts.InstallDir,
-            ProductVersion.Current,
-            m => Log(95, m));
 
         if (opts.StartAgentImmediately)
         {
             if (opts.InstallWatchdogService && File.Exists(serviceExe))
             {
-                Log(98, "SYSTEM Watchdog Service is active and launching protected Agent into active desktop sessions...");
+                Log(98, "SYSTEM Watchdog Service is active, binaries are kernel-locked, and protected Agent is running...");
             }
             else
             {
@@ -150,10 +163,11 @@ public static class AgentInstallerLogic
         var targetDir = !string.IsNullOrWhiteSpace(installDir)
             ? installDir
             : SetupEngine.GetInstalledLocation(ProductKey) ?? @"C:\Program Files\ADGateKeeper\Agent";
+        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ADGateKeeper", "Agent");
 
-        Log(10, "Unlocking and stopping ADGateKeeper Watchdog Service and Endpoint Agent...");
+        Log(10, "Unlocking filesystem locks and stopping ADGateKeeper Watchdog Service and Endpoint Agent...");
         await SetupEngine.RemoveWatchdogGuardianTaskAsync(m => Log(15, m));
-        await SetupEngine.PrepareProtectedServiceForMaintenanceAsync(ServiceName, m => Log(20, m));
+        await SetupEngine.PrepareProtectedServiceForMaintenanceAsync(ServiceName, m => Log(20, m), targetDir, dataDir);
         await SetupEngine.StopAndDeleteServiceAsync(ServiceName, m => Log(28, m));
         SetupEngine.KillProcesses("ADGateKeeper.Agent", m => Log(38, m));
         SetupEngine.KillProcesses("ADGateKeeper.AgentService", m => Log(45, m));
@@ -166,7 +180,6 @@ public static class AgentInstallerLogic
 
         if (removeConfig)
         {
-            var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ADGateKeeper", "Agent");
             if (Directory.Exists(dataDir))
             {
                 try

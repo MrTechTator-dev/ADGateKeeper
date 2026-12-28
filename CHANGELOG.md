@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.3.0] - 2026-12-28
+
+### Security & Anti-Tamper Filesystem Fortress
+- **Single-File Self-Contained Agent & Watchdog Binaries (Zero Loose DLLs):**
+  - Switched `ADGateKeeper.Agent.exe` and `ADGateKeeper.AgentService.exe` to single-file self-contained packaging (`PublishSingleFile=true`, `EnableCompressionInSingleFile=true`, `IncludeNativeLibrariesForSelfExtract=true`), eliminating all 300+ loose `.dll` files and localization folders from `C:\Program Files\ADGateKeeper\Agent` so unloaded dependencies can never be deleted to trigger `FileNotFoundException` crashes.
+  - Upgrading from earlier versions automatically sweeps away legacy loose DLLs and language folders before installing the clean single-file executables.
+- **Kernel-Level NTFS Anti-Delete & Anti-Rename Locks (`FileSystemLockGuard`):**
+  - Both `ADGateKeeper.AgentService` and `ADGateKeeper.Agent` (`NT AUTHORITY\SYSTEM`) now hold mutual persistent `FileAccess.Read, FileShare.Read` handles (explicitly omitting `FileShare.Write` and `FileShare.Delete`) on every executable in `C:\Program Files\ADGateKeeper\Agent` plus a non-delete directory handle on the installation folder itself, and `ADGateKeeperAgentService` locks `C:\ProgramData\ADGateKeeper\Agent\agent-config.json`.
+  - Attempting to delete, rename, move, or overwrite any binary, config file, or the installation directory fails at the Windows NTFS driver level (`ERROR_SHARING_VIOLATION`) — even from elevated Local Administrator shells — until cleanly unlocked via the authenticated Admin Named Pipe (`UNLOCK_AND_STOP`) during official Setup/Upgrade/Uninstall.
+- **`SYSTEM`-Only NTFS Directory ACLs + Self-Healing Enforcement:**
+  - Locked down `C:\Program Files\ADGateKeeper\Agent` and `C:\ProgramData\ADGateKeeper\Agent` with Owner = `NT AUTHORITY\SYSTEM` and protected DACLs (`SYSTEM = Full Control`, `Administrators & Users = Read & Execute ONLY`), continuously re-asserted every 15 seconds by the Watchdog Service.
+- **Authenticated Admin-Pipe Config Writes (`WRITE_CONFIG`) & Global Exception Shield:**
+  - `Configure / API Key (Admin)` and `--set-config` now send validated config updates over the authenticated local Admin Named Pipe so `SYSTEM` Watchdog atomically unlocks, writes, re-locks, and hot-reloads `agent-config.json` without weakening folder protections.
+  - Added global WinForms + WPF + AppDomain unhandled exception shields in `ADGateKeeper.Agent` so modal `.NET Unhandled Exception` popups can never stall or freeze endpoint protection.
+
+### UI / UX Improvements
+- **Fully Expandable, Resizable & Full-Screen (Maximizable) Desktop Windows:**
+  - Upgraded **Server Setup Installer**, **Agent Setup Installer**, **Server Tray Desktop Monitor (`ServerStatusWindow`)**, **Endpoint Agent Status Widget (`StatusWindow`)**, and **Admin Connection Configuration (`ConfigureConnectionWindow`)** to `ResizeMode="CanResize"` with responsive grids, scrollable forms, and fluid expanding log/status panes so every desktop window can be freely drag-resized or maximized to full screen.
+
+### Changed
+- Bumped all components, installers, documentation, and GitHub Pages site to **`1.3.0`** and expanded the xUnit suite to **20 automated tests** (including live NTFS kernel lock verification).
+
+---
+
 ## [1.2.0] - 2026-12-28
 
 ### Security & Anti-Tamper Overhaul

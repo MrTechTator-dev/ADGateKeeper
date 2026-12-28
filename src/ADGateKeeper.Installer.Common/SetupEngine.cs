@@ -188,8 +188,55 @@ public static class SetupEngine
         }
     }
 
-    public static async Task PrepareProtectedServiceForMaintenanceAsync(string serviceName, Action<string> log)
+    public static async Task PrepareProtectedServiceForMaintenanceAsync(
+        string serviceName,
+        Action<string> log,
+        string? installDir = null,
+        string? dataDir = null)
     {
+        var unlockedViaPipe = false;
+        if (ServiceExists(serviceName))
+        {
+            log($"Sending authenticated maintenance unlock to '{serviceName}'...");
+            var (ok, resp) = await ProcessHardening.SendWatchdogAdminCommandAsync("UNLOCK_AND_STOP", timeoutMs: 6000);
+            if (ok)
+            {
+                unlockedViaPipe = true;
+                log($"Service '{serviceName}' released file locks, restored maintenance ACLs, and acknowledged stop ({resp}); waiting for exit...");
+                for (var i = 0; i < 20; i++)
+                {
+                    await Task.Delay(400);
+                    try
+                    {
+                        using var sc = new ServiceController(serviceName);
+                        if (sc.Status == ServiceControllerStatus.Stopped)
+                            break;
+                    }
+                    catch { break; }
+                }
+            }
+            else
+            {
+                // Service may already be stopped or from an earlier version — attempt restoring Admin SDDL directly
+                await RunProcessAsync("sc.exe", $"sdset \"{serviceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"", log, ignoreFailure: true);
+            }
+        }
+
+        // Cold-maintenance fallback: ensure Administrator write/delete ACLs are restored on locked directories
+        if (!unlockedViaPipe)
+        {
+            if (!string.IsNullOrWhiteSpace(installDir) && Directory.Exists(installDir))
+            {
+                log($"Restoring maintenance NTFS permissions on {installDir}...");
+                await Task.Run(() => FileSystemLockGuard.RestoreMaintenanceDirectoryAcl(installDir));
+            }
+            if (!string.IsNullOrWhiteSpace(dataDir) && Directory.Exists(dataDir))
+            {
+                log($"Restoring maintenance NTFS permissions on {dataDir}...");
+                await Task.Run(() => FileSystemLockGuard.RestoreMaintenanceDirectoryAcl(dataDir));
+            }
+        }
+
         try
         {
             var markerDir = Path.GetDirectoryName(ProcessHardening.MaintenanceMarkerPath);
@@ -197,31 +244,20 @@ public static class SetupEngine
             await File.WriteAllTextAsync(ProcessHardening.MaintenanceMarkerPath, DateTime.UtcNow.ToString("O"));
         }
         catch { }
+    }
 
-        if (!ServiceExists(serviceName))
-            return;
-
-        log($"Sending authenticated maintenance unlock to '{serviceName}'...");
-        var (ok, resp) = await ProcessHardening.SendWatchdogAdminCommandAsync("UNLOCK_AND_STOP", timeoutMs: 5000);
-        if (ok)
+    public static async Task LockDownAgentDirectoriesAsync(string installDir, string dataDir, Action<string> log)
+    {
+        if (Directory.Exists(installDir))
         {
-            log($"Service '{serviceName}' acknowledged maintenance stop ({resp}); waiting for exit...");
-            for (var i = 0; i < 20; i++)
-            {
-                await Task.Delay(400);
-                try
-                {
-                    using var sc = new ServiceController(serviceName);
-                    if (sc.Status == ServiceControllerStatus.Stopped)
-                        break;
-                }
-                catch { break; }
-            }
+            log($"Hardening NTFS permissions on {installDir} (SYSTEM = Full Control, Admins & Users = Read-Only)...");
+            await Task.Run(() => FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(installDir));
         }
-        else
+
+        if (Directory.Exists(dataDir))
         {
-            // Service may already be stopped or from an earlier version — attempt restoring Admin SDDL directly
-            await RunProcessAsync("sc.exe", $"sdset \"{serviceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"", log, ignoreFailure: true);
+            log($"Hardening NTFS permissions on {dataDir} (SYSTEM = Full Control, Admins & Users = Read-Only)...");
+            await Task.Run(() => FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(dataDir));
         }
     }
 

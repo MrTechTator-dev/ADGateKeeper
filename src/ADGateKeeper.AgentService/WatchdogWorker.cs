@@ -29,11 +29,17 @@ public sealed class WatchdogWorker : BackgroundService
     };
 
     private readonly object _httpLock = new();
+    private readonly FileSystemLockGuard _installLockGuard = new();
+    private readonly FileSystemLockGuard _configLockGuard = new();
     private AgentConfig _config = new();
     private HttpClient? _http;
     private readonly SemaphoreSlim _wakeSignal = new(0, 1);
     private readonly HashSet<int> _knownProtectedSessions = new();
     private volatile bool _maintenanceStopRequested;
+
+    private static string AgentDataDir => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "ADGateKeeper", "Agent");
 
     public WatchdogWorker(ILogger<WatchdogWorker> logger, IHostApplicationLifetime appLifetime)
     {
@@ -56,6 +62,9 @@ public sealed class WatchdogWorker : BackgroundService
         ReloadConfiguration();
         var agentExePath = Path.Combine(AppContext.BaseDirectory, "ADGateKeeper.Agent.exe");
 
+        // Apply kernel-level anti-delete/anti-rename file locks + SYSTEM-only NTFS ACLs on install & data directories
+        ApplyFileSystemTamperFortress(initial: true);
+
         NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
         _logger.LogInformation("ADGateKeeper Watchdog Service v{Ver} started on {Machine}. Target Server: {Url}",
             ProductVersion.Current, Environment.MachineName, _config.ServerUrl);
@@ -70,6 +79,31 @@ public sealed class WatchdogWorker : BackgroundService
         finally
         {
             NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+            _installLockGuard.Dispose();
+            _configLockGuard.Dispose();
+        }
+    }
+
+    private void ApplyFileSystemTamperFortress(bool initial)
+    {
+        if (_maintenanceStopRequested || File.Exists(ProcessHardening.MaintenanceMarkerPath))
+            return;
+
+        var lockedFiles = _installLockGuard.LockDirectoryAndAllFiles(AppContext.BaseDirectory);
+        _configLockGuard.LockFile(AgentConfig.DefaultConfigPath);
+
+        if (ProcessHardening.IsRunningAsSystem())
+        {
+            FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AppContext.BaseDirectory);
+            if (Directory.Exists(AgentDataDir))
+                FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AgentDataDir);
+        }
+
+        if (initial)
+        {
+            _logger.LogInformation(
+                "Filesystem Tamper Fortress active: locked {Files} binary file(s) and {Dirs} directory handle(s) in {Dir} + config lock.",
+                lockedFiles, _installLockGuard.LockedDirectoryCount, AppContext.BaseDirectory);
         }
     }
 
@@ -140,16 +174,66 @@ public sealed class WatchdogWorker : BackgroundService
                     ReloadConfiguration();
                     await writer.WriteLineAsync("OK:RELOADED");
                 }
+                else if (cmd.StartsWith("WRITE_CONFIG:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var b64 = cmd["WRITE_CONFIG:".Length..].Trim();
+                    try
+                    {
+                        var json = Encoding.UTF8.GetString(Convert.FromBase64String(b64));
+                        var updated = JsonSerializer.Deserialize<AgentConfig>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        if (updated is null || string.IsNullOrWhiteSpace(updated.ServerUrl))
+                        {
+                            await writer.WriteLineAsync("ERR:INVALID_CONFIG");
+                        }
+                        else
+                        {
+                            _logger.LogInformation("Received authorized WRITE_CONFIG command via Admin Pipe.");
+                            _configLockGuard.UnlockFile(AgentConfig.DefaultConfigPath);
+                            try
+                            {
+                                updated.Save(AgentConfig.DefaultConfigPath);
+                                if (ProcessHardening.IsRunningAsSystem() && Directory.Exists(AgentDataDir))
+                                    FileSystemLockGuard.ApplySystemOnlyDirectoryAcl(AgentDataDir);
+                            }
+                            finally
+                            {
+                                _configLockGuard.LockFile(AgentConfig.DefaultConfigPath);
+                            }
+                            ReloadConfiguration();
+                            await writer.WriteLineAsync("OK:SAVED_AND_RELOADED");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning("WRITE_CONFIG failed: {Message}", ex.Message);
+                        await writer.WriteLineAsync($"ERR:{ex.Message}");
+                    }
+                }
                 else if (cmd.Equals("UNLOCK_AND_STOP", StringComparison.OrdinalIgnoreCase))
                 {
                     _logger.LogWarning("Received authorized UNLOCK_AND_STOP maintenance command via Admin Pipe.");
                     _maintenanceStopRequested = true;
 
-                    // Restore Admin control on service DACL so Setup/Uninstaller can cleanly update or delete the service
-                    RunHiddenSc($"sdset \"{ServiceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"");
+                    // Write maintenance marker as SYSTEM before releasing ACLs so mutual watchdog & Guardian stand down
+                    try
+                    {
+                        Directory.CreateDirectory(AgentDataDir);
+                        await File.WriteAllTextAsync(ProcessHardening.MaintenanceMarkerPath, DateTime.UtcNow.ToString("O"));
+                    }
+                    catch { }
 
-                    // Gracefully close SYSTEM-owned agent processes so binary files unlock for upgrade/uninstall
+                    // Release all kernel file & directory handle locks so official Setup/Uninstall can cleanly update or delete
+                    _installLockGuard.ReleaseAll();
+                    _configLockGuard.ReleaseAll();
+
+                    // Gracefully close SYSTEM-owned agent processes so their mutual binary locks release too
                     TerminateAllAgentProcessesForMaintenance();
+
+                    // Restore Admin control on service DACL & NTFS directories for Setup/Uninstaller
+                    RunHiddenSc($"sdset \"{ServiceName}\" \"{ProcessHardening.MaintenanceServiceSddl}\"");
+                    FileSystemLockGuard.RestoreMaintenanceDirectoryAcl(AppContext.BaseDirectory);
+                    if (Directory.Exists(AgentDataDir))
+                        FileSystemLockGuard.RestoreMaintenanceDirectoryAcl(AgentDataDir);
 
                     await writer.WriteLineAsync("OK:UNLOCKED");
                     await writer.FlushAsync();
@@ -230,11 +314,12 @@ public sealed class WatchdogWorker : BackgroundService
 
                     _knownProtectedSessions.RemoveWhere(id => !activeIds.Contains(id));
 
-                    // Every ~30 seconds verify service remains Automatic and hardened
+                    // Every ~15 seconds verify service remains Automatic and filesystem locks + SYSTEM-only NTFS ACLs hold
                     tick++;
-                    if (tick % 30 == 0)
+                    if (tick % 15 == 0)
                     {
                         RunHiddenSc($"config \"{ServiceName}\" start= auto");
+                        ApplyFileSystemTamperFortress(initial: false);
                     }
                 }
             }

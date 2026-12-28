@@ -99,9 +99,30 @@ public static class AgentConfigUpdater
             return (false, "Administrator privileges are required to update endpoint agent configuration.");
 
         var targetPath = string.IsNullOrWhiteSpace(configPath) ? AgentConfig.DefaultConfigPath : configPath;
+        var isDefaultPath = Path.GetFullPath(targetPath)
+            .Equals(Path.GetFullPath(AgentConfig.DefaultConfigPath), StringComparison.OrdinalIgnoreCase);
+
+        // Preferred path when hardened SYSTEM Watchdog Service is running (config file is kernel-locked):
+        // send validated config over authenticated Admin Pipe so SYSTEM Watchdog atomically unlocks, writes, re-locks & reloads.
+        if (isDefaultPath)
+        {
+            try
+            {
+                var json = JsonSerializer.Serialize(updated, new JsonSerializerOptions { WriteIndented = true });
+                var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json));
+                var (writeOk, writeResp) = await ProcessHardening.SendWatchdogAdminCommandAsync($"WRITE_CONFIG:{b64}", timeoutMs: 4000);
+                if (writeOk)
+                {
+                    return (true, $"Configuration securely saved to {targetPath} via SYSTEM Watchdog Service and hot-reloaded.");
+                }
+            }
+            catch { }
+        }
+
+        // Fallback for standalone mode, custom --config paths, or legacy pre-v1.3 Watchdog versions
         updated.Save(targetPath);
 
-        // Re-apply NTFS ACL hardening (SYSTEM + Administrators Full, Users Read-Only)
+        // Re-apply NTFS ACL hardening
         try
         {
             await RunHiddenAsync("icacls.exe",
@@ -109,7 +130,6 @@ public static class AgentConfigUpdater
         }
         catch { }
 
-        // Notify the tamper-hardened Watchdog Service to hot-reload configuration over the authenticated Admin Pipe
         var serviceNote = string.Empty;
         try
         {

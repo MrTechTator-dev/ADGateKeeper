@@ -736,7 +736,7 @@ public class EnforcementEngineTests
     [Fact]
     public void ProcessHardening_HasProtectedSystemAdminSddlAndValidVersion()
     {
-        Assert.Equal("1.2.0", ProductVersion.Current);
+        Assert.Equal("1.3.0", ProductVersion.Current);
         Assert.Equal("D:P(A;;GA;;;SY)(A;;0x101400;;;BA)", ProcessHardening.ProtectedSystemAdminSddl);
         Assert.Contains(";;;SY)", ProcessHardening.HardenedServiceSddl);
         Assert.Contains("CCLCSWLOCRRC;;;BA)", ProcessHardening.HardenedServiceSddl);
@@ -796,6 +796,56 @@ public class EnforcementEngineTests
         var fetched = await anon.GetFromJsonAsync<BrandingDto>("api/v1/branding", TestServerFixture.JsonOpts);
         Assert.Equal(saved.LogoDataUrl, fetched!.LogoDataUrl);
         Assert.Equal(saved.LogoVersion, fetched.LogoVersion);
+    }
+
+    [Fact]
+    public void FileSystemLockGuard_BlocksDeleteRenameOverwriteAndDirectoryMoveUntilReleased()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"adgk-locktest-{Guid.NewGuid():N}");
+        var movedDir = tempDir + "-moved";
+        Directory.CreateDirectory(tempDir);
+        var binFile = Path.Combine(tempDir, "ADGateKeeper.Agent.exe");
+        var cfgFile = Path.Combine(tempDir, "agent-config.json");
+        File.WriteAllText(binFile, "binary-payload");
+        File.WriteAllText(cfgFile, "{\"serverUrl\":\"http://localhost:5443\"}");
+
+        try
+        {
+            using (var guard = new FileSystemLockGuard())
+            {
+                var lockedCount = guard.LockDirectoryAndAllFiles(tempDir);
+                Assert.Equal(2, lockedCount);
+                Assert.Equal(1, guard.LockedDirectoryCount);
+
+                // Concurrent reads MUST still succeed (so Windows can execute binaries & Agent can read config)
+                Assert.Contains("localhost:5443", File.ReadAllText(cfgFile));
+
+                // Delete, overwrite, file rename, and parent directory rename MUST ALL be blocked by NTFS kernel
+                Assert.ThrowsAny<IOException>(() => File.Delete(binFile));
+                Assert.ThrowsAny<IOException>(() => File.WriteAllText(cfgFile, "tampered"));
+                Assert.ThrowsAny<IOException>(() => File.Move(binFile, binFile + ".bak"));
+                Assert.ThrowsAny<IOException>(() => Directory.Move(tempDir, movedDir));
+
+                // Selective file unlock allows atomic authorized update, then re-lock blocks writes again
+                guard.UnlockFile(cfgFile);
+                File.WriteAllText(cfgFile, "{\"serverUrl\":\"http://10.0.0.10:5443\"}");
+                Assert.True(guard.LockFile(cfgFile));
+                Assert.ThrowsAny<IOException>(() => File.Delete(cfgFile));
+            }
+
+            // Once guard is disposed (during official Setup/Uninstall), files & directory delete cleanly
+            File.Delete(binFile);
+            File.Delete(cfgFile);
+            Directory.Delete(tempDir, recursive: true);
+            Assert.False(Directory.Exists(tempDir));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+            if (Directory.Exists(movedDir)) Directory.Delete(movedDir, recursive: true);
+        }
     }
 
     private static async Task<HttpClient> CreateAuthenticatedAdminClient(string baseUrl, string username, string password)

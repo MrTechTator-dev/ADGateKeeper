@@ -50,7 +50,7 @@
     <rect x="0" y="0" width="1200" height="720" fill="url(#topAura)"/>
 
     <!-- Diagram Header Bar -->
-    <text x="36" y="38" fill="#38bdf8" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="11.5" font-weight="700" letter-spacing="1.4">SYSTEM ARCHITECTURE · ADGATEKEEPER v1.2.0</text>
+    <text x="36" y="38" fill="#38bdf8" font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="11.5" font-weight="700" letter-spacing="1.4">SYSTEM ARCHITECTURE · ADGATEKEEPER v1.3.0</text>
     <text x="1164" y="38" text-anchor="end" fill="#64748b" font-family="Consolas, Menlo, monospace" font-size="11">ASP.NET Core 10 · SQLite WAL · Boot SYSTEM Watchdog</text>
     <line x1="36" y1="50" x2="1164" y2="50" stroke="#1e293b" stroke-width="1"/>
 

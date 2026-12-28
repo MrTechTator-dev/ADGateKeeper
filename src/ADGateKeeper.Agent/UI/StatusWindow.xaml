@@ -2,19 +2,18 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="ADGateKeeper Endpoint Agent"
-        Width="560"
+        Width="620"
+        Height="560"
         MinWidth="520"
-        MinHeight="500"
-        SizeToContent="Height"
-        MaxHeight="680"
+        MinHeight="480"
         WindowStartupLocation="CenterScreen"
-        ResizeMode="CanMinimize"
+        ResizeMode="CanResize"
         Background="#0B1120"
         Foreground="#F1F5F9">
     <Grid Margin="22">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
@@ -55,7 +54,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Signed-In User" Foreground="#94A3B8" Margin="0,0,0,10"/>
@@ -81,7 +80,7 @@
 
                 <Border Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
                         Background="#0D1526" BorderBrush="#1E293B" BorderThickness="1"
-                        CornerRadius="8" Padding="12" MinHeight="64" MaxHeight="110">
+                        CornerRadius="8" Padding="12" MinHeight="64">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <TextBlock x:Name="TxtDetail"
                                    TextWrapping="Wrap"

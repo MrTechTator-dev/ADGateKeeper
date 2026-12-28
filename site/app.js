@@ -82,11 +82,11 @@
 
       if (relRes.ok) {
         const rel = await relRes.json();
-        const tag = rel.tag_name || 'v1.2.0';
+        const tag = rel.tag_name || 'v1.3.0';
         const pubDate = rel.published_at ? new Date(rel.published_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
 
         $('navVersionBadge').textContent = tag;
-        $('heroReleasePill').textContent = `${tag} Released${pubDate ? ' (' + pubDate + ')' : ''} — 5-Layer Anti-Tamper & Custom Organization Branding`;
+        $('heroReleasePill').textContent = `${tag} Released${pubDate ? ' (' + pubDate + ')' : ''} — Filesystem Tamper Fortress, Single-File Agent & Resizable UI`;
         $('allReleasesLink').href = rel.html_url || `https://github.com/${REPO}/releases`;
 
         const assets = Array.isArray(rel.assets) ? rel.assets : [];
@@ -448,7 +448,7 @@
           <div class="agent-card-ok">
             <div class="agent-card-head">
               <div>
-                <div style="font-weight:700;font-size:15px;">ADGateKeeper Agent v1.2.0</div>
+                <div style="font-weight:700;font-size:15px;">ADGateKeeper Agent v1.3.0</div>
                 <div style="font-size:12px;color:var(--muted);">Windows Concurrent Session Protection</div>
               </div>
               <span class="badge ${activeObj.online ? 'badge-emerald' : 'badge-amber'}">${activeObj.online ? 'PROTECTED' : 'RECONNECTING'}</span>

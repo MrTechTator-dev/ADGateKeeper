@@ -60,24 +60,29 @@ if (Test-Path $ServerZip) { Remove-Item $ServerZip -Force }
 Write-Host "Compressing Server + Tray Monitor payload -> $ServerZip"
 Compress-Archive -Path (Join-Path $ServerOut "*") -DestinationPath $ServerZip -CompressionLevel Optimal
 
-# Step 3: Publish Endpoint Agent + Watchdog Service (shared runtime folder cuts payload size in half)
-Write-Host "`n[3/5] Publishing ADGateKeeper Endpoint Agent & Watchdog Service..." -ForegroundColor Yellow
+# Step 3: Publish Endpoint Agent + Watchdog Service as single-file self-contained EXEs (zero loose DLLs to tamper with)
+Write-Host "`n[3/5] Publishing ADGateKeeper Endpoint Agent & Watchdog Service (Single-File Hardened)..." -ForegroundColor Yellow
 dotnet publish (Join-Path $Root "src\ADGateKeeper.Agent\ADGateKeeper.Agent.csproj") `
     -c Release -r win-x64 --self-contained $SelfContainedFlag `
-    -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false `
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:DebugType=None -p:DebugSymbols=false `
     -o $AgentOut
 if ($LASTEXITCODE -ne 0) { throw "Agent publish failed!" }
 
 dotnet publish (Join-Path $Root "src\ADGateKeeper.AgentService\ADGateKeeper.AgentService.csproj") `
     -c Release -r win-x64 --self-contained $SelfContainedFlag `
-    -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false `
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:DebugType=None -p:DebugSymbols=false `
     -o $AgentOut
 if ($LASTEXITCODE -ne 0) { throw "AgentService publish failed!" }
 
+# Keep Agent payload directory strictly to the two self-contained executables
+Get-ChildItem $AgentOut -Force | Where-Object { $_.Name -notin @("ADGateKeeper.Agent.exe", "ADGateKeeper.AgentService.exe") } | Remove-Item -Recurse -Force
+
 $AgentZip = Join-Path $AgentPayloadDir "agent-payload.zip"
 if (Test-Path $AgentZip) { Remove-Item $AgentZip -Force }
-Write-Host "Compressing Agent + Service payload -> $AgentZip"
-Compress-Archive -Path (Join-Path $AgentOut "*") -DestinationPath $AgentZip -CompressionLevel Optimal
+Write-Host "Compressing single-file Agent + Service payload -> $AgentZip"
+Compress-Archive -Path (Join-Path $AgentOut "*") -DestinationPath $AgentZip -CompressionLevel Fastest
 
 # Step 4: Build Standalone Server Setup Installer (.exe)
 Write-Host "`n[4/5] Building ADGateKeeper-Server-Setup.exe..." -ForegroundColor Yellow

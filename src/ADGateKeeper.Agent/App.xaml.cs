@@ -22,6 +22,7 @@ public partial class App : Application
 {
     private Mutex? _instanceMutex;
     private EventWaitHandle? _showStatusEvent;
+    private readonly FileSystemLockGuard _binaryLockGuard = new();
     private AgentConfig _config = new();
     private AgentLogger _logger = new();
     private BrandingSyncService? _branding;
@@ -53,6 +54,33 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Shield against any modal WinForms/WPF unhandled exception popups stalling the endpoint agent
+        try
+        {
+            System.Windows.Forms.Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            System.Windows.Forms.Application.ThreadException += (_, args) =>
+            {
+                try { _logger.Error("Caught WinForms UI thread exception (prevented crash dialog).", args.Exception); } catch { }
+            };
+        }
+        catch { }
+
+        DispatcherUnhandledException += (_, args) =>
+        {
+            try { _logger.Error("Caught WPF dispatcher exception.", args.Exception); } catch { }
+            args.Handled = true;
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            try
+            {
+                if (args.ExceptionObject is Exception ex)
+                    _logger.Error("Unhandled AppDomain exception.", ex);
+            }
+            catch { }
+        };
 
         ParseArgs(e.Args, out var customConfigPath, out var configureMode, out var setConfigMode, out var cliServerUrl, out var cliApiKey, out var cliFailMode);
 
@@ -137,14 +165,21 @@ public partial class App : Application
             }
         }
 
-        // Apply protected process DACL (SYSTEM & Administrators only) so standard users cannot kill via Task Manager
+        // Apply protected process DACL (SYSTEM full control only) so standard users cannot kill via Task Manager
         if (ProcessHardening.HardenCurrentProcessDacl(out var daclErr))
         {
-            _logger.Info("Applied protected process DACL (SYSTEM & Administrators only) to Endpoint Agent.");
+            _logger.Info("Applied protected process DACL (SYSTEM full control only) to Endpoint Agent.");
         }
         else if (daclErr != 0)
         {
             _logger.Warn($"Could not apply protected process DACL (Win32 error {daclErr}).");
+        }
+
+        // Mutual kernel anti-delete/anti-rename locks on installation directory binaries while running as SYSTEM
+        if (ProcessHardening.IsRunningAsSystem() && !_simulationMode && !File.Exists(ProcessHardening.MaintenanceMarkerPath))
+        {
+            var lockedCount = _binaryLockGuard.LockDirectoryAndAllFiles(AppContext.BaseDirectory);
+            _logger.Info($"Mutual binary lock guard active ({lockedCount} file(s) locked in {AppContext.BaseDirectory}).");
         }
 
         _identity = WindowsSessionHelper.CaptureIdentity(_overrideUser, _overrideMachine, _overrideGroups);
@@ -1055,6 +1090,7 @@ public partial class App : Application
         _tray?.Dispose();
         _api?.Dispose();
         _showStatusEvent?.Dispose();
+        _binaryLockGuard.Dispose();
         _instanceMutex?.Dispose();
         base.OnExit(e);
     }

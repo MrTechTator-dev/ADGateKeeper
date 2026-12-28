@@ -184,8 +184,8 @@ public partial class MainWindow : Window
 
                 SumServer.Text = opts.ServerUrl;
                 SumProtections.Text =
-                    $"• Boot-Time SYSTEM Watchdog Service: {(opts.InstallWatchdogService ? "Installed & Protected (Non-terminatable by standard users)" : "Disabled")}\n" +
-                    $"• User-Mode Fallback Startup: {(!opts.InstallWatchdogService && opts.RegisterStartupApp ? "Enabled" : "Not Needed (Managed by SYSTEM Service)")}\n" +
+                    $"• Boot-Time SYSTEM Watchdog Service: {(opts.InstallWatchdogService ? "Installed & Non-Stoppable (Guardian + Mutual Watchdog)" : "Disabled")}\n" +
+                    $"• Filesystem Tamper Fortress: {(opts.InstallWatchdogService && opts.HardenConfigAcl ? "Single-File Binaries + Kernel Anti-Delete Locks + SYSTEM-Only NTFS ACLs" : "Standard ACLs")}\n" +
                     $"• Offline Fail Mode: {opts.FailMode}\n" +
                     $"• Enforcement: {(opts.SimulationMode ? "Safe Simulation Mode (No OS Sign-Out)" : "Active Enforcement + Kiosk Block Lockdown")}";
                 SummaryBox.Visibility = Visibility.Visible;
